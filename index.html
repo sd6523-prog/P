@@ -31,6 +31,17 @@
         .animate-fadeIn {
             animation: fadeIn 0.25s ease-out forwards;
         }
+
+        /* 隱藏數字輸入框預設上下微調箭頭，保留更寬敞的輸入空間 */
+        input[type="number"].count-input::-webkit-outer-spin-button,
+        input[type="number"].count-input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"].count-input {
+            -moz-appearance: textfield;
+            appearance: textfield;
+        }
     </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen">
@@ -122,9 +133,9 @@
                 <i data-lucide="settings" class="w-5 h-5"></i>
             </button>
 
-            <button onclick="window.location.reload()"
+            <button id="btn-refresh-sync"
                 class="p-2 bg-slate-900 border border-slate-800 text-slate-400 hover:text-white rounded-xl transition-all"
-                title="重新整理雲端資料">
+                title="立即同步雲端自訂品項">
                 <i data-lucide="refresh-cw" class="w-5 h-5"></i>
             </button>
         </div>
@@ -197,21 +208,27 @@
                                     已自動記憶
                                 </span>
                             </div>
-                            <div class="flex gap-2 w-full sm:w-auto">
+                            <div class="flex flex-wrap gap-2 w-full sm:w-auto">
                                 <button id="btn-test-gas" type="button"
                                     class="flex-1 sm:flex-none px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-extrabold shadow-md flex items-center justify-center gap-1.5 transition-all">
                                     <i data-lucide="send" class="w-4 h-4"></i>
                                     測試連線
                                 </button>
-                                <button id="btn-clear-gas"
-                                    class="px-3 bg-rose-950/50 hover:bg-rose-900 border border-rose-800 text-rose-300 rounded-xl text-xs">
+                                <button id="btn-copy-share-link" type="button"
+                                    class="flex-1 sm:flex-none px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-sm font-extrabold shadow-md flex items-center justify-center gap-1.5 transition-all"
+                                    title="複製含試算表設定的網址，傳給手機開啟即可自動同步">
+                                    <i data-lucide="share-2" class="w-4 h-4"></i>
+                                    複製同步連結
+                                </button>
+                                <button id="btn-clear-gas" type="button"
+                                    class="px-3 py-2.5 bg-rose-950/50 hover:bg-rose-900 border border-rose-800 text-rose-300 rounded-xl text-xs">
                                     清除
                                 </button>
                             </div>
                         </div>
                         <p class="text-xs text-slate-500 mt-2 flex items-center gap-1.5">
-                            <i data-lucide="info" class="w-3.5 h-3.5 text-emerald-400"></i>
-                            💡 系統會自動記憶此網址在您的手機中，<strong>下次打開免再貼一次</strong>！只需在此點擊「測試連線」確認是否正常寫入即可。
+                            <i data-lucide="info" class="w-3.5 h-3.5 text-emerald-400 flex-shrink-0"></i>
+                            <span>💡 系統會自動記憶此網址在您的裝置中，並於試算表自動建立「<strong>自訂品項</strong>」工作表雙向同步！點「<strong>複製同步連結</strong>」傳到手機打開，即可免手動設定直接同步。</span>
                         </p>
                     </div>
                 </div>
@@ -289,7 +306,7 @@
             </div>
 
             <p class="text-[11px] text-slate-500 italic leading-snug">
-                * 註：新增成功後，所有連接此盤點系統的手機/平板都會即時同步更新並出現在選取標籤目錄下，方便跨裝置共同點數。
+                * 註：設定 Google 試算表同步網址後，新增或刪除自訂品項將自動寫入「自訂品項」工作表，手機與電腦端都會自動同步更新。
             </p>
 
             <div class="pt-4 border-t border-slate-800 flex justify-end gap-3">
@@ -363,7 +380,7 @@
                             商品盤點目錄
                         </h2>
                         <div class="text-xs text-slate-400 flex items-center gap-1">
-                            <span class="hidden sm:inline">💡 按住把手拖曳可更改排序 |</span>
+                            <span class="hidden sm:inline">💡 可直接點擊右側數字手動輸入（支援小數）|</span>
                             目前篩選出 <span id="filtered-items-count"
                                 class="text-emerald-400 font-bold text-sm">0</span> 筆品項
                         </div>
@@ -535,6 +552,13 @@
     // --- 全域變數狀態 ---
     let firebaseUser = null;
     let isFirebaseConnected = false;
+    let isGasConnected = false;
+    let activeSyncPromise = null;
+    let gasSyncTimer = null;
+    const pendingAddedCustomItems = new Map();
+    const pendingDeletedCustomIds = new Map();
+    const PENDING_SYNC_TTL_MS = 20000;
+
     let operatorName = localStorage.getItem('inventory_operator') || '阿美';
     let presetSelection = "阿美";
     if (operatorName !== '阿美') presetSelection = 'custom';
@@ -547,6 +571,63 @@
     let customItems = [];
     let globalItemOrder = []; // 全域排序 ID 清單
     let gasUrl = localStorage.getItem('inventory_gas_url') || '';
+
+    // 數值精準度輔助（支援整數與小數，避免浮點數誤差）
+    const roundQty = (val) => {
+        const n = Number(val);
+        if (!Number.isFinite(n) || n <= 0) return 0;
+        return Math.round(n * 1000) / 1000;
+    };
+
+    const escapeHtml = (str) => String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    // 讀取網址參數 ?gas=... 自動套用試算表連線網址（方便手機點連結一鍵設定）
+    const applyGasUrlFromQuery = () => {
+        try {
+            const params = new URLSearchParams(window.location.search);
+            const paramGas = (params.get('gas') || '').trim();
+            if (paramGas && /^https:\/\/script\.google\.com\//i.test(paramGas)) {
+                gasUrl = paramGas;
+                localStorage.setItem('inventory_gas_url', gasUrl);
+                window.history.replaceState({}, '', window.location.pathname);
+                return true;
+            }
+        } catch (e) {
+            console.warn("Failed to parse gas URL query param:", e);
+        }
+        return false;
+    };
+
+    const copyTextSafe = async (text) => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            try {
+                await navigator.clipboard.writeText(text);
+                return true;
+            } catch (err) {
+                // fallback below
+            }
+        }
+        const textArea = document.createElement("textarea");
+        textArea.value = text;
+        textArea.style.position = "fixed";
+        textArea.style.opacity = "0";
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        let ok = false;
+        try {
+            ok = document.execCommand('copy');
+        } catch (err) {
+            ok = false;
+        }
+        document.body.removeChild(textArea);
+        return ok;
+    };
 
     // 手機版當前 active 的分頁狀態 (簡化介面專用：'list', 'totals', 'logs')
     let activeMobileTab = 'list';
@@ -579,14 +660,37 @@
     const updateSyncStatus = (status) => {
         const badge = document.getElementById('sync-status-badge');
         const text = document.getElementById('sync-status-text');
+        const dot = badge?.querySelector('span');
+        if (!badge || !text) return;
+
         if (status === 'connected') {
             badge.className = "px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1";
+            if (dot) dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-400";
             text.innerText = "雲端同步中";
             isFirebaseConnected = true;
-        } else if (status === 'offline') {
+        } else if (status === 'gas-connected') {
+            badge.className = "px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1";
+            if (dot) dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-400";
+            text.innerText = "試算表雙向同步中";
+            isGasConnected = true;
+        } else if (status === 'gas-syncing') {
+            badge.className = "px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-teal-500/10 text-teal-300 border border-teal-500/20 flex items-center gap-1";
+            if (dot) dot.className = "w-1.5 h-1.5 rounded-full bg-teal-400 animate-pulse";
+            text.innerText = "同步試算表中...";
+        } else if (status === 'gas-legacy') {
             badge.className = "px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-1";
-            text.innerText = "本地離線模式";
+            if (dot) dot.className = "w-1.5 h-1.5 rounded-full bg-amber-400";
+            text.innerText = "試算表需更新腳本";
+            isGasConnected = false;
+        } else if (status === 'offline') {
             isFirebaseConnected = false;
+            if (isGasConnected) {
+                updateSyncStatus('gas-connected');
+                return;
+            }
+            badge.className = "px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-1";
+            if (dot) dot.className = "w-1.5 h-1.5 rounded-full bg-amber-400";
+            text.innerText = gasUrl ? "試算表待連線" : "本地離線模式";
         }
     };
 
@@ -764,6 +868,8 @@
         // 綁定 Sortable 拖曳核心
         sortableInstance = new Sortable(container, {
             handle: '.drag-handle', // 僅有點按 grip 拖曳手把才能拖動 (保障滾動體驗)
+            filter: 'input, button, select, textarea',
+            preventOnFilter: false,
             animation: 200, // 滑動平滑動畫毫秒數
             ghostClass: 'bg-slate-800/80', // 拖曳中底層半透明背景
             dragClass: 'opacity-50', // 當前拉著走的元件樣式
@@ -791,14 +897,17 @@
         const container = document.getElementById('category-tabs');
         if (!container) return;
         const cats = getActiveCategories();
-        container.innerHTML = cats.map(cat => `
+        container.innerHTML = cats.map(cat => {
+            const safeCat = escapeHtml(cat);
+            return `
             <button class="category-tab px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border ${selectedCategory === cat
                 ? 'bg-emerald-500 border-emerald-500 text-slate-950 shadow-md font-bold'
                 : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-800'
-            }" data-category="${cat}">
-                ${cat}
+            }" data-category="${safeCat}">
+                ${safeCat}
             </button>
-        `).join('');
+        `;
+        }).join('');
 
         document.querySelectorAll('.category-tab').forEach(btn => {
             btn.addEventListener('click', (e) => {
@@ -842,12 +951,17 @@
         }
 
         container.innerHTML = filtered.map(item => {
-            const qty = localCounts[item.id] || 0;
+            const qty = roundQty(localCounts[item.id] || 0);
+            const safeId = escapeHtml(item.id);
+            const safeCode = escapeHtml(item.code);
+            const safeCategory = escapeHtml(item.category);
+            const safeName = escapeHtml(item.name);
+            const safeUnit = escapeHtml(item.unit);
             return `
-                <div class="p-3.5 sm:p-4 rounded-xl border transition-all animate-fadeIn flex gap-3 items-start ${qty > 0
+                <div class="item-card p-3.5 sm:p-4 rounded-xl border transition-all animate-fadeIn flex gap-3 items-start ${qty > 0
                     ? 'bg-slate-900/90 border-emerald-500 shadow-md'
                     : 'bg-slate-900/40 border-slate-800/80 hover:border-slate-700 hover:bg-slate-900/60'
-                }" data-id="${item.id}">
+                }" data-id="${safeId}">
                     <!-- 拖曳控制把手 (滑鼠滑動、手指重壓拖拉皆完美適配) -->
                     <div class="cursor-grab active:cursor-grabbing text-slate-600 hover:text-slate-400 py-1 flex-shrink-0 drag-handle self-stretch flex items-center justify-center px-1" title="按住拖曳排序">
                         <i data-lucide="grip-vertical" class="w-4.5 h-4.5"></i>
@@ -855,11 +969,11 @@
 
                     <!-- 主要內容區 -->
                     <div class="flex-1 min-w-0">
-                        <div class="flex justify-between items-start gap-4 mb-3">
+                        <div class="flex justify-between items-start gap-3 mb-3">
                             <div class="space-y-1.5 min-w-0 flex-1">
                                 <div class="flex flex-wrap items-center gap-1.5">
-                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-800 text-slate-400">${item.code}</span>
-                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/15">${item.category}</span>
+                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-800 text-slate-400">${safeCode}</span>
+                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/15">${safeCategory}</span>
                                     ${item.isCustom ? `
                                         <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 flex items-center gap-1">
                                             <i data-lucide="tag" class="w-2.5 h-2.5"></i>自訂
@@ -867,38 +981,44 @@
                                     ` : ''}
                                 </div>
                                 <h4 class="text-sm font-semibold text-slate-100 leading-snug flex items-center gap-2">
-                                    ${item.name}
+                                    ${safeName}
                                     ${item.isCustom ? `
-                                        <button class="btn-delete-custom text-slate-500 hover:text-rose-400 p-0.5 rounded transition-all" data-id="${item.id}" data-name="${item.name}">
+                                        <button class="btn-delete-custom text-slate-500 hover:text-rose-400 p-0.5 rounded transition-all" data-id="${safeId}" data-name="${safeName}">
                                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                                         </button>
                                     ` : ''}
                                 </h4>
                             </div>
-                            <div class="text-right flex-shrink-0">
-                                <span class="text-2xl font-extrabold text-emerald-400 count-display" id="display-${item.id}">${qty}</span>
-                                <span class="text-xs text-slate-500 ml-1 font-medium">${item.unit}</span>
+                            <div class="flex items-center gap-1.5 flex-shrink-0">
+                                <input type="number" inputmode="decimal" min="0" step="any"
+                                    id="display-${safeId}"
+                                    data-id="${safeId}"
+                                    value="${qty}"
+                                    aria-label="${safeName} 盤點數量"
+                                    title="點擊可直接手動輸入數量（支援小數）"
+                                    class="count-input w-20 sm:w-24 bg-slate-950/90 border ${qty > 0 ? 'border-emerald-500/60 text-emerald-400' : 'border-slate-800 text-slate-200'} focus:border-emerald-400 focus:ring-1 focus:ring-emerald-500 rounded-lg px-2 py-1 text-right text-xl sm:text-2xl font-extrabold focus:outline-none transition-all" />
+                                <span class="text-xs text-slate-500 font-medium">${safeUnit}</span>
                             </div>
                         </div>
 
                         <!-- 快速微調與單筆提交 -->
                         <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between pt-2 border-t border-slate-800/60">
                             <div class="flex flex-wrap items-center gap-1.5">
-                                <button class="btn-modify w-9 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-300 rounded-lg flex items-center justify-center transition-all" data-id="${item.id}" data-val="-1">
+                                <button class="btn-modify w-9 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-300 rounded-lg flex items-center justify-center transition-all" data-id="${safeId}" data-val="-1">
                                     <i data-lucide="minus" class="w-4 h-4"></i>
                                 </button>
                                 <!-- 💡 一鍵歸零按鈕 -->
-                                <button class="btn-modify px-3.5 h-9 bg-rose-950/40 border border-rose-900/50 hover:bg-rose-900 text-rose-400 rounded-lg text-xs font-bold transition-all" data-id="${item.id}" data-val="zero">0</button>
+                                <button class="btn-modify px-3.5 h-9 bg-rose-950/40 border border-rose-900/50 hover:bg-rose-900 text-rose-400 rounded-lg text-xs font-bold transition-all" data-id="${safeId}" data-val="zero">0</button>
                                 
-                                <button class="btn-modify px-3.5 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-emerald-400 rounded-lg text-xs font-bold transition-all" data-id="${item.id}" data-val="1">+1</button>
-                                <button class="btn-modify px-3.5 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-emerald-400 rounded-lg text-xs font-bold transition-all" data-id="${item.id}" data-val="5">+5</button>
-                                <button class="btn-modify px-3.5 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-emerald-400 rounded-lg text-xs font-bold transition-all" data-id="${item.id}" data-val="10">+10</button>
+                                <button class="btn-modify px-3.5 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-emerald-400 rounded-lg text-xs font-bold transition-all" data-id="${safeId}" data-val="1">+1</button>
+                                <button class="btn-modify px-3.5 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-emerald-400 rounded-lg text-xs font-bold transition-all" data-id="${safeId}" data-val="5">+5</button>
+                                <button class="btn-modify px-3.5 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-emerald-400 rounded-lg text-xs font-bold transition-all" data-id="${safeId}" data-val="10">+10</button>
                             </div>
 
                             <button class="btn-submit-single h-9 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${qty > 0
                                 ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg cursor-pointer'
                                 : 'bg-slate-950 border border-slate-800 text-slate-500 cursor-not-allowed'
-                            }" data-id="${item.id}" ${qty > 0 ? '' : 'disabled'}>
+                            }" data-id="${safeId}" ${qty > 0 ? '' : 'disabled'}>
                                 <i data-lucide="send" class="w-3.5 h-3.5"></i>
                                 <span>送出並歸零</span>
                             </button>
@@ -913,7 +1033,81 @@
         initSortable(); // 每次渲染後初始化/修復拖曳排序功能
     };
 
+    // 即時更新單筆卡片高亮、輸入框與送出按鈕狀態（不重繪整個列表，不中斷手機鍵盤輸入）
+    const updateCardVisualState = (id, syncInputValue = true) => {
+        const qty = roundQty(localCounts[id] || 0);
+        const inputEl = document.getElementById(`display-${id}`);
+        if (!inputEl) return;
+
+        if (syncInputValue) {
+            inputEl.value = qty;
+        }
+
+        inputEl.className = `count-input w-20 sm:w-24 bg-slate-950/90 border ${qty > 0 ? 'border-emerald-500/60 text-emerald-400' : 'border-slate-800 text-slate-200'} focus:border-emerald-400 focus:ring-1 focus:ring-emerald-500 rounded-lg px-2 py-1 text-right text-xl sm:text-2xl font-extrabold focus:outline-none transition-all`;
+
+        const card = inputEl.closest('.item-card');
+        if (card) {
+            card.className = `item-card p-3.5 sm:p-4 rounded-xl border transition-all flex gap-3 items-start ${qty > 0
+                ? 'bg-slate-900/90 border-emerald-500 shadow-md'
+                : 'bg-slate-900/40 border-slate-800/80 hover:border-slate-700 hover:bg-slate-900/60'
+            }`;
+            const submitBtn = card.querySelector('.btn-submit-single');
+            if (submitBtn) {
+                submitBtn.disabled = !(qty > 0);
+                submitBtn.className = `btn-submit-single h-9 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${qty > 0
+                    ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg cursor-pointer'
+                    : 'bg-slate-950 border border-slate-800 text-slate-500 cursor-not-allowed'
+                }`;
+            }
+        }
+    };
+
     const bindItemEvents = () => {
+        // 手動輸入數量事件（支援整數與小數）
+        document.querySelectorAll('.count-input').forEach(input => {
+            input.addEventListener('focus', (e) => {
+                if (e.target.value === '0') {
+                    e.target.value = '';
+                } else {
+                    e.target.select();
+                }
+            });
+
+            input.addEventListener('input', (e) => {
+                const id = e.target.getAttribute('data-id');
+                const raw = e.target.value.trim();
+                if (raw === '') {
+                    localCounts[id] = 0;
+                    updateCardVisualState(id, false);
+                    return;
+                }
+                const parsed = parseFloat(raw);
+                if (!Number.isNaN(parsed)) {
+                    localCounts[id] = parsed < 0 ? 0 : roundQty(parsed);
+                    if (parsed < 0) {
+                        e.target.value = '0';
+                    }
+                    updateCardVisualState(id, false);
+                }
+            });
+
+            input.addEventListener('blur', (e) => {
+                const id = e.target.getAttribute('data-id');
+                const raw = e.target.value.trim();
+                const parsed = parseFloat(raw);
+                localCounts[id] = (raw === '' || Number.isNaN(parsed) || parsed < 0) ? 0 : roundQty(parsed);
+                updateCardVisualState(id, true);
+            });
+
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.target.blur();
+                } else if (e.key === '-' || e.key === 'e' || e.key === 'E' || e.key === '+') {
+                    e.preventDefault();
+                }
+            });
+        });
+
         document.querySelectorAll('.btn-modify').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 const id = e.currentTarget.getAttribute('data-id');
@@ -924,10 +1118,10 @@
                     localCounts[id] = 0;
                 } else {
                     const val = parseFloat(valAttr);
-                    localCounts[id] = Math.max(0, (localCounts[id] || 0) + val);
+                    localCounts[id] = roundQty((localCounts[id] || 0) + val);
                 }
                 
-                renderItemList();
+                updateCardVisualState(id, true);
             });
         });
 
@@ -936,7 +1130,7 @@
                 const id = e.currentTarget.getAttribute('data-id');
                 const item = allItemsList().find(i => i.id === id);
                 if (item) {
-                    await handlePostSingle(item, localCounts[id]);
+                    await handlePostSingle(item, roundQty(localCounts[id] || 0));
                 }
             });
         });
@@ -947,22 +1141,32 @@
                 const docId = btn.getAttribute('data-id');
                 const name = btn.getAttribute('data-name');
 
-                const ok = await showCustomConfirm("刪除品項", `確定要刪除自訂商品品項「${name}」嗎？所有協同手機將同步無法選取此品項！`);
+                const ok = await showCustomConfirm("刪除品項", `確定要刪除自訂商品品項「${name}」嗎？所有同步中的手機與電腦都會一併移除此品項！`);
                 if (ok) {
                     // 樂觀更新本地端
+                    pendingDeletedCustomIds.set(docId, Date.now());
+                    pendingAddedCustomItems.delete(docId);
                     customItems = customItems.filter(i => i.id !== docId);
                     saveLocalCustomCache();
                     renderCategoryTabs();
                     renderItemList();
 
+                    let syncedCloud = false;
+                    if (gasUrl) {
+                        await triggerGoogleSheetSync({ action: 'deleteCustomItem', id: docId });
+                        syncedCloud = true;
+                    }
+
                     if (db && isFirebaseConnected) {
                         try {
                             await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'custom_items', docId));
-                            addToast(`已刪除「${name}」品項並同步雲端`, "info");
+                            syncedCloud = true;
                         } catch (err) {
                             console.warn("Failed to sync delete to cloud: ", err);
                         }
                     }
+
+                    addToast(syncedCloud ? `已刪除「${name}」並同步更新至雲端` : `已從本機刪除「${name}」`, "info");
                 }
             });
         });
@@ -986,7 +1190,7 @@
                     contributors: new Set()
                 };
             }
-            totals[key].count += Number(log.count);
+            totals[key].count = roundQty(totals[key].count + Number(log.count));
             if (log.operator) totals[key].contributors.add(log.operator);
             if (log.timestamp && log.timestamp > totals[key].lastUpdated) {
                 totals[key].lastUpdated = log.timestamp;
@@ -1101,7 +1305,7 @@
 
     // --- 8. 資料上傳 (單筆與多筆) + Optimistic UI 融合與安全穿透機制 ---
     const triggerGoogleSheetSync = async (payload) => {
-        if (!gasUrl) return;
+        if (!gasUrl) return false;
         try {
             // 💡 穿透阻擋核心：使用 URLSearchParams 將其包裝為「標準簡單表單（Simple Form POST）」，
             // 瀏覽器就能 100% 穿透 CORS OPTIONS 預檢限制，順利投遞數據至 Google Sheets！
@@ -1114,13 +1318,150 @@
                 body: formBody
             });
             console.log("已通過免預檢 Form-POST 順利發送數據至 Google Webapp");
+            return true;
         } catch (error) {
             console.warn("GAS Webhook Sync Warning: ", error);
+            return false;
         }
     };
 
+    // 從 Google 試算表「自訂品項」工作表雙向拉取最新自訂品項（跨手機/電腦自動同步）
+    const syncCustomItemsFromGas = async ({ silent = false } = {}) => {
+        if (!gasUrl) {
+            isGasConnected = false;
+            updateSyncStatus('offline');
+            if (!silent) {
+                addToast("尚未設定 Google 試算表網址，請先點右上角齒輪設定", "info");
+            }
+            return { ok: false, reason: 'no_url' };
+        }
+        if (activeSyncPromise) return activeSyncPromise;
+
+        const refreshIcon = document.querySelector('#btn-refresh-sync svg, #btn-refresh-sync i');
+        if (refreshIcon) refreshIcon.classList.add('animate-spin');
+        if (!isGasConnected && !isFirebaseConnected) {
+            updateSyncStatus('gas-syncing');
+        }
+
+        activeSyncPromise = (async () => {
+        try {
+            const sep = gasUrl.includes('?') ? '&' : '?';
+            const fetchUrl = `${gasUrl}${sep}action=getCustomItems&_t=${Date.now()}`;
+            const response = await fetch(fetchUrl, { method: 'GET', cache: 'no-store' });
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            const data = await response.json();
+            if (!data || !Array.isArray(data.items)) {
+                updateSyncStatus('gas-legacy');
+                if (!silent) {
+                    addToast("⚠️ 偵測到舊版 Apps Script，請在設定面板重新「複製腳本」並部署新版即可雙向同步自訂品項！", "error");
+                }
+                return { ok: false, reason: 'legacy_script' };
+            }
+
+            const now = Date.now();
+            // 清理逾期的待確認清單
+            for (const [id, entry] of pendingAddedCustomItems.entries()) {
+                if (now - entry.ts > PENDING_SYNC_TTL_MS) pendingAddedCustomItems.delete(id);
+            }
+            for (const [id, ts] of pendingDeletedCustomIds.entries()) {
+                if (now - ts > PENDING_SYNC_TTL_MS) pendingDeletedCustomIds.delete(id);
+            }
+
+            const remoteItems = data.items
+                .map(it => ({
+                    id: String(it.id || '').trim(),
+                    code: String(it.code || '93050399').trim(),
+                    category: String(it.category || '其他').trim(),
+                    name: String(it.name || '').trim(),
+                    unit: String(it.unit || '個').trim(),
+                    isCustom: true,
+                    creator: String(it.creator || '阿美').trim(),
+                    timestamp: Number(it.timestamp) || now
+                }))
+                .filter(it => it.id && it.name);
+
+            const remoteIdSet = new Set(remoteItems.map(it => it.id));
+            // 已出現在試算表的新增品項即可移出待確認佇列
+            for (const id of Array.from(pendingAddedCustomItems.keys())) {
+                if (remoteIdSet.has(id)) pendingAddedCustomItems.delete(id);
+            }
+            // 已自試算表移除的項目可移出待刪除佇列
+            for (const id of Array.from(pendingDeletedCustomIds.keys())) {
+                if (!remoteIdSet.has(id)) pendingDeletedCustomIds.delete(id);
+            }
+
+            const merged = remoteItems.filter(it => !pendingDeletedCustomIds.has(it.id));
+            for (const [id, entry] of pendingAddedCustomItems.entries()) {
+                if (!remoteIdSet.has(id) && !pendingDeletedCustomIds.has(id)) {
+                    merged.push(entry.item);
+                }
+            }
+
+            const prevSig = JSON.stringify(customItems.map(i => `${i.id}|${i.code}|${i.category}|${i.name}|${i.unit}`));
+            const nextSig = JSON.stringify(merged.map(i => `${i.id}|${i.code}|${i.category}|${i.name}|${i.unit}`));
+            const changed = prevSig !== nextSig;
+
+            updateSyncStatus('gas-connected');
+
+            if (changed) {
+                const activeEl = document.activeElement;
+                const activeInputId = activeEl && activeEl.classList && activeEl.classList.contains('count-input')
+                    ? activeEl.getAttribute('data-id')
+                    : null;
+
+                customItems = merged;
+                saveLocalCustomCache();
+                renderCategoryTabs();
+                renderItemList();
+
+                if (activeInputId) {
+                    const restoredInput = document.getElementById(`display-${activeInputId}`);
+                    if (restoredInput) restoredInput.focus();
+                }
+            }
+
+            if (!silent) {
+                addToast(
+                    changed
+                        ? `🔄 已從試算表同步最新自訂品項（共 ${merged.length} 筆）`
+                        : `✅ 自訂品項已是最新狀態（共 ${merged.length} 筆）`,
+                    "success"
+                );
+            }
+            return { ok: true, count: merged.length, changed };
+        } catch (err) {
+            console.warn("Failed to sync custom items from GAS:", err);
+            isGasConnected = false;
+            if (!isFirebaseConnected) {
+                updateSyncStatus('offline');
+            }
+            if (!silent) {
+                addToast("無法讀取試算表自訂品項，請確認網頁應用程式網址正確且權限為「任何人」", "error");
+            }
+            return { ok: false, reason: 'network_error' };
+        } finally {
+            activeSyncPromise = null;
+            if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+        }
+        })();
+        return activeSyncPromise;
+    };
+
+    const startGasPolling = () => {
+        if (gasSyncTimer) clearInterval(gasSyncTimer);
+        gasSyncTimer = setInterval(() => {
+            if (gasUrl && document.visibilityState === 'visible') {
+                syncCustomItemsFromGas({ silent: true });
+            }
+        }, 15000);
+    };
+
     const handlePostSingle = async (item, qty) => {
-        if (qty <= 0) {
+        const cleanQty = roundQty(qty);
+        if (cleanQty <= 0) {
             addToast("請輸入大於 0 的盤點數量", "info");
             return;
         }
@@ -1132,7 +1473,7 @@
             itemCode: item.code,
             itemName: item.name,
             category: item.category,
-            count: qty,
+            count: cleanQty,
             unit: item.unit,
             operator: finalOperator,
             timestamp: Date.now(),
@@ -1146,8 +1487,8 @@
         renderDetailedLogs();
 
         localCounts[item.id] = 0; // 本地點數直接歸零，以利下次使用
-        renderItemList();
-        addToast(`🎉 送出成功！「${item.name}」已寫入 ${qty} ${item.unit}`, "success");
+        updateCardVisualState(item.id, true);
+        addToast(`🎉 送出成功！「${item.name}」已寫入 ${cleanQty} ${item.unit}`, "success");
 
         // 🌟 2. 背景上傳至雲端資料庫與試算表
         try {
@@ -1162,7 +1503,7 @@
     };
 
     const handlePostBatch = async () => {
-        const itemsWithQty = allItemsList().filter(item => (localCounts[item.id] || 0) > 0);
+        const itemsWithQty = allItemsList().filter(item => roundQty(localCounts[item.id] || 0) > 0);
         if (itemsWithQty.length === 0) {
             addToast("尚未輸入任何項目的盤點數量", "info");
             return;
@@ -1177,7 +1518,7 @@
             itemCode: item.code,
             itemName: item.name,
             category: item.category,
-            count: localCounts[item.id],
+            count: roundQty(localCounts[item.id]),
             unit: item.unit,
             operator: finalOperator,
             timestamp,
@@ -1207,95 +1548,169 @@
         }
     };
 
-    // --- 9. GAS 程式碼複製機制 ---
-    const copyGasScriptToClipboard = () => {
-        const scriptText = `/* Google Sheets 接收盤點程式碼 
+    // --- 9. GAS 程式碼複製機制 (v2：支援盤點紀錄 + 自訂品項雙向跨裝置同步) ---
+    const copyGasScriptToClipboard = async () => {
+        const scriptText = `/* Google Sheets 盤點系統雙向同步程式碼 (v2)
 請至 Google 試算表 ➜ 擴充功能 ➜ Apps Script 貼上此程式碼
-儲存後，按「部署」➜「網頁應用程式」
-並將「誰有權限存取」設定為「任何人(Anyone)」
+儲存後，按「部署」➜「新增部署作業」（若曾部署請選「管理部署作業」➜ 編輯 ➜ 新版本）
+類型選「網頁應用程式」，並將「誰可以存取」設定為「任何人 (Anyone)」
 */
+function getOrCreateCustomItemsSheet_(ss) {
+  var sheet = ss.getSheetByName("自訂品項");
+  if (!sheet) {
+    sheet = ss.insertSheet("自訂品項");
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["品項ID", "凌誠編碼", "類別", "品項名稱", "單位", "建立人員", "建立時間"]);
+  }
+  return sheet;
+}
+
+function readCustomItems_(ss) {
+  var sheet = ss.getSheetByName("自訂品項");
+  if (!sheet || sheet.getLastRow() <= 1) return [];
+  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).getValues();
+  var items = [];
+  for (var i = 0; i < values.length; i++) {
+    var row = values[i];
+    if (!row[0] || !row[3]) continue;
+    items.push({
+      id: String(row[0]),
+      code: String(row[1] || "93050399"),
+      category: String(row[2] || "其他"),
+      name: String(row[3]),
+      unit: String(row[4] || "個"),
+      creator: String(row[5] || "阿美"),
+      timestamp: Number(row[6]) || Date.now(),
+      isCustom: true
+    });
+  }
+  return items;
+}
+
 function doPost(e) {
-try {
-var ss = SpreadsheetApp.getActiveSpreadsheet();
-// 優先尋找並寫入名為 "盤點紀錄" 的工作表，若無則使用第一個工作表
-var sheet = ss.getSheetByName("盤點紀錄") || ss.getSheets()[0];
+  var lock = LockService.getScriptLock();
+  try {
+    lock.tryLock(10000);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
 
-// 如果工作表是全新的，自動建立標頭列
-if (sheet.getLastRow() === 0) {
-  sheet.appendRow(["凌誠編碼", "類別", "品項名稱", "盤點數量", "單位", "盤點人員", "操作來源裝置", "系統寫入時間"]);
+    // 💡 解析簡單表單中的 'payload' 參數
+    var rawData = "";
+    if (e && e.parameter && e.parameter.payload) {
+      rawData = e.parameter.payload;
+    } else if (e && e.postData && e.postData.contents) {
+      rawData = e.postData.contents;
+    }
+
+    if (!rawData) {
+      return ContentService.createTextOutput(JSON.stringify({ "status": "error", "message": "未收到任何 payload 參數" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    var data = JSON.parse(rawData);
+
+    // 1. 新增自訂品項（同步至「自訂品項」工作表）
+    if (data && !Array.isArray(data) && data.action === "addCustomItem" && data.item) {
+      var item = data.item;
+      var customSheet = getOrCreateCustomItemsSheet_(ss);
+      var existing = readCustomItems_(ss);
+      var exists = existing.some(function(it) { return it.id === String(item.id); });
+      if (!exists) {
+        customSheet.appendRow([
+          String(item.id || ("custom-" + Date.now())),
+          String(item.code || "93050399"),
+          String(item.category || "其他"),
+          String(item.name || ""),
+          String(item.unit || "個"),
+          String(item.creator || "阿美"),
+          Number(item.timestamp) || Date.now()
+        ]);
+      }
+      return ContentService.createTextOutput(JSON.stringify({ "status": "success", "version": 2, "action": "addCustomItem" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 2. 刪除自訂品項（自「自訂品項」工作表移除）
+    if (data && !Array.isArray(data) && data.action === "deleteCustomItem" && data.id) {
+      var targetId = String(data.id);
+      var sheetDel = ss.getSheetByName("自訂品項");
+      if (sheetDel && sheetDel.getLastRow() > 1) {
+        var ids = sheetDel.getRange(2, 1, sheetDel.getLastRow() - 1, 1).getValues();
+        for (var r = ids.length - 1; r >= 0; r--) {
+          if (String(ids[r][0]) === targetId) {
+            sheetDel.deleteRow(r + 2);
+          }
+        }
+      }
+      return ContentService.createTextOutput(JSON.stringify({ "status": "success", "version": 2, "action": "deleteCustomItem" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 3. 寫入盤點紀錄（預設行為）
+    var sheet = ss.getSheetByName("盤點紀錄") || ss.getSheets()[0];
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(["凌誠編碼", "類別", "品項名稱", "盤點數量", "單位", "盤點人員", "操作來源裝置", "系統寫入時間"]);
+    }
+
+    var formattedDate = Utilities.formatDate(new Date(), "GMT+8", "yyyy-MM-dd HH:mm:ss");
+    var rows = Array.isArray(data) ? data : [data];
+    rows.forEach(function(row) {
+      sheet.appendRow([
+        row.itemCode || "",
+        row.category || "",
+        row.itemName || "",
+        row.count || 0,
+        row.unit || "",
+        row.operator || "阿美",
+        row.deviceName || "手機",
+        formattedDate
+      ]);
+    });
+
+    return ContentService.createTextOutput(JSON.stringify({ "status": "success", "version": 2 }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (error) {
+    return ContentService.createTextOutput(JSON.stringify({ "status": "error", "message": error.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    try { lock.releaseLock(); } catch (ignore) {}
+  }
 }
 
-// 💡 解析簡單表單中的 'payload' 參數
-var rawData = "";
-if (e && e.parameter && e.parameter.payload) {
-  rawData = e.parameter.payload;
-} else if (e && e.postData && e.postData.contents) {
-  rawData = e.postData.contents;
-}
-
-if (!rawData) {
-  return ContentService.createTextOutput(JSON.stringify({"status":"error", "message": "未收到任何 payload 參數"}))
-                       .setMimeType(ContentService.MimeType.JSON);
-}
-
-var data = JSON.parse(rawData);
-var formattedDate = Utilities.formatDate(new Date(), "GMT+8", "yyyy-MM-dd HH:mm:ss");
-
-if (Array.isArray(data)) {
-  data.forEach(function(row) {
-    sheet.appendRow([
-      row.itemCode || "",
-      row.category || "",
-      row.itemName || "",
-      row.count || 0,
-      row.unit || "",
-      row.operator || "阿美",
-      row.deviceName || "手機",
-      formattedDate
-    ]);
-  });
-} else {
-  sheet.appendRow([
-    data.itemCode || "",
-    data.category || "",
-    data.itemName || "",
-    data.count || 0,
-    data.unit || "",
-    data.operator || "阿美",
-    data.deviceName || "手機",
-    formattedDate
-  ]);
-}
-
-return ContentService.createTextOutput(JSON.stringify({"status":"success"}))
-                     .setMimeType(ContentService.MimeType.JSON);
-} catch(error) {
-return ContentService.createTextOutput(JSON.stringify({"status":"error", "message": error.toString()}))
-.setMimeType(ContentService.MimeType.JSON);
-}
-}
-// 💡 額外支援 GET 模式：方便點對點 debug 偵測連線！
+// 💡 支援 GET 模式：讀取「自訂品項」清單供手機與電腦雙向同步
 function doGet(e) {
-if (e && e.parameter && e.parameter.payload) {
-return doPost(e);
-}
-return ContentService.createTextOutput(JSON.stringify({
-"status": "success",
-"message": "恭喜！您已成功部署 Google Sheets 接收網頁，並且運作良好！"
-})).setMimeType(ContentService.MimeType.JSON);
+  try {
+    if (e && e.parameter && e.parameter.payload) {
+      return doPost(e);
+    }
+    if (e && e.parameter && e.parameter.action === "getCustomItems") {
+      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var items = readCustomItems_(ss);
+      return ContentService.createTextOutput(JSON.stringify({
+        "status": "success",
+        "version": 2,
+        "items": items
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+    return ContentService.createTextOutput(JSON.stringify({
+      "status": "success",
+      "version": 2,
+      "message": "恭喜！您已成功部署 Google Sheets 雙向同步網頁 (v2，支援自訂品項跨裝置同步)！"
+    })).setMimeType(ContentService.MimeType.JSON);
+  } catch (error) {
+    return ContentService.createTextOutput(JSON.stringify({
+      "status": "error",
+      "message": error.toString()
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
 }`;
 
-        const text_area = document.createElement("textarea");
-        text_area.value = scriptText;
-        document.body.appendChild(text_area);
-        text_area.select();
-        try {
-            document.execCommand('copy');
-            addToast("📋 Google Apps Script (GAS) 腳本已複製！", "success");
-        } catch (err) {
+        const ok = await copyTextSafe(scriptText);
+        if (ok) {
+            addToast("📋 新版 Google Apps Script (v2 雙向同步) 已複製！", "success");
+        } else {
             addToast("複製失敗，請手動複製", "error");
         }
-        document.body.removeChild(text_area);
     };
 
     // --- 10. 防亂碼 Excel (CSV UTF-8 BOM) 匯出 ---
@@ -1337,7 +1752,7 @@ return ContentService.createTextOutput(JSON.stringify({
                     contributors: new Set()
                 };
             }
-            totals[key].count += Number(log.count);
+            totals[key].count = roundQty(totals[key].count + Number(log.count));
             if (log.operator) totals[key].contributors.add(log.operator);
             if (log.timestamp && log.timestamp > totals[key].lastUpdated) {
                 totals[key].lastUpdated = log.timestamp;
@@ -1480,6 +1895,15 @@ return ContentService.createTextOutput(JSON.stringify({
             document.getElementById('settings-panel').classList.toggle('hidden');
         });
 
+        document.getElementById('btn-refresh-sync').addEventListener('click', async () => {
+            if (gasUrl) {
+                await syncCustomItemsFromGas({ silent: false });
+            } else {
+                addToast("尚未設定 Google 試算表網址，正在重新整理頁面...", "info");
+                window.location.reload();
+            }
+        });
+
         document.getElementById('btn-copy-gas').addEventListener('click', copyGasScriptToClipboard);
 
         const gasUrlInput = document.getElementById('gas-url-input');
@@ -1496,6 +1920,31 @@ return ContentService.createTextOutput(JSON.stringify({
             } else {
                 localStorage.removeItem('inventory_gas_url');
                 saveBadge.classList.add('hidden');
+                isGasConnected = false;
+                updateSyncStatus('offline');
+            }
+        });
+
+        gasUrlInput.addEventListener('change', () => {
+            if (gasUrl) {
+                syncCustomItemsFromGas({ silent: false });
+            }
+        });
+
+        document.getElementById('btn-copy-share-link').addEventListener('click', async () => {
+            if (!gasUrl) {
+                addToast("請先在上方貼上 Google Apps Script 網址", "error");
+                return;
+            }
+            const baseUrl = window.location.origin && window.location.origin !== 'null'
+                ? `${window.location.origin}${window.location.pathname}`
+                : 'https://sd6523-prog.github.io/P/';
+            const shareUrl = `${baseUrl}?gas=${encodeURIComponent(gasUrl)}`;
+            const ok = await copyTextSafe(shareUrl);
+            if (ok) {
+                addToast("🔗 已複製同步設定連結！傳到手機或電腦打開即可自動連線同步", "success");
+            } else {
+                addToast("複製連結失敗，請稍後再試", "error");
             }
         });
 
@@ -1504,6 +1953,8 @@ return ContentService.createTextOutput(JSON.stringify({
             gasUrlInput.value = '';
             localStorage.removeItem('inventory_gas_url');
             saveBadge.classList.add('hidden');
+            isGasConnected = false;
+            updateSyncStatus('offline');
             addToast("已清除 Google 同步網址", "info");
         });
 
@@ -1513,7 +1964,7 @@ return ContentService.createTextOutput(JSON.stringify({
                 addToast("請先輸入您的 Google Apps Script 網頁應用程式 URL", "error");
                 return;
             }
-            addToast("測試連線發送中，請查看試算表...", "info");
+            addToast("測試連線與同步中，請稍候...", "info");
             const testPayload = {
                 itemCode: "TEST-999",
                 itemName: "💡 測試連線商品 (若看到此列表示連線成功！)",
@@ -1525,7 +1976,10 @@ return ContentService.createTextOutput(JSON.stringify({
                 deviceName: "連線測試端"
             };
             await triggerGoogleSheetSync(testPayload);
-            addToast("測試數據已發送！試算表內隨後會出現測試連線紀錄。", "success");
+            const syncResult = await syncCustomItemsFromGas({ silent: false });
+            if (syncResult && syncResult.ok) {
+                addToast("🎉 試算表寫入與「自訂品項」雙向同步皆連線正常！", "success");
+            }
         });
 
         document.getElementById('btn-submit-batch').addEventListener('click', handlePostBatch);
@@ -1534,6 +1988,7 @@ return ContentService.createTextOutput(JSON.stringify({
         document.getElementById('btn-clear-all').addEventListener('click', async () => {
             const ok = await showCustomConfirm("警告：刪除歷史明細", "確定要清空所有的盤點歷史紀錄與累計數據嗎？此操作將同時清空現場所有協同手機端的顯示資料！");
             if (ok) {
+                const logsToDelete = [...cloudLogs];
                 cloudLogs = [];
                 saveLocalLogsCache();
                 renderLiveTotals();
@@ -1542,7 +1997,7 @@ return ContentService.createTextOutput(JSON.stringify({
                 if (db && isFirebaseConnected) {
                     try {
                         addToast("正在同步清空雲端資料，請稍候...", "info");
-                        await Promise.all(cloudLogs.map(log => deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'inventory_logs', log.id))));
+                        await Promise.all(logsToDelete.map(log => deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'inventory_logs', log.id))));
                     } catch (err) {
                         console.warn("Failed to clear cloud, kept local clear: ", err);
                     }
@@ -1597,26 +2052,44 @@ return ContentService.createTextOutput(JSON.stringify({
             };
 
             // 樂觀本端新增
+            pendingAddedCustomItems.set(customId, { item: newCustomItem, ts: Date.now() });
+            pendingDeletedCustomIds.delete(customId);
             customItems.push(newCustomItem);
             saveLocalCustomCache();
             renderCategoryTabs();
             renderItemList();
 
             document.getElementById('new-item-name').value = '';
+            document.getElementById('new-item-code').value = '';
+            document.getElementById('new-item-unit').value = '';
             document.getElementById('new-item-custom-cat').value = '';
             itemCategorySelect.value = '其他';
             customCategoryGroup.classList.add('hidden');
             addModal.classList.add('hidden');
-            addToast(`✅ 自訂品項「${name}」已成功新增！`, "success");
 
-            // 嘗試雲端上傳同步
+            // 嘗試雲端上傳同步（Google 試算表 / Firebase）
+            let syncedToCloud = false;
             try {
+                if (gasUrl) {
+                    const sent = await triggerGoogleSheetSync({ action: 'addCustomItem', item: newCustomItem });
+                    if (sent) {
+                        syncedToCloud = true;
+                        setTimeout(() => syncCustomItemsFromGas({ silent: true }), 2500);
+                    }
+                }
                 if (db && isFirebaseConnected) {
                     const customCollection = collection(db, 'artifacts', appId, 'public', 'data', 'custom_items');
                     await addDoc(customCollection, { ...newCustomItem, id: undefined });
+                    syncedToCloud = true;
                 }
             } catch (err) {
                 console.warn("Failed to sync new item to cloud: ", err);
+            }
+
+            if (syncedToCloud) {
+                addToast(`✅ 自訂品項「${name}」已新增並同步至雲端，其他裝置將自動更新！`, "success");
+            } else {
+                addToast(`✅ 自訂品項「${name}」已新增至本機（請設定 Google 試算表網址以啟用跨裝置同步）`, "info");
             }
         });
     };
@@ -1676,6 +2149,9 @@ return ContentService.createTextOutput(JSON.stringify({
 
     // --- 14. 初始化引導入口 ---
     window.addEventListener('load', async () => {
+        // 0. 檢查網址是否帶有 ?gas=... 快速同步參數
+        const importedFromQuery = applyGasUrlFromQuery();
+
         // A. 第一時間載入本機快取
         loadLocalCache();
 
@@ -1688,8 +2164,23 @@ return ContentService.createTextOutput(JSON.stringify({
         renderDetailedLogs();
         updateMobileVisibility(); // 初始化雙模畫面顯示與隱藏邏輯
 
-        // C. 註冊 Firebase 安全認證與即時同步
-        if (auth) {
+        // C. 啟動 Google 試算表雙向同步與背景輪詢（切回頁面自動同步）
+        startGasPolling();
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && gasUrl) {
+                syncCustomItemsFromGas({ silent: true });
+            }
+        });
+
+        if (importedFromQuery) {
+            addToast("🔗 已自動套用 Google 試算表同步設定，正在拉取最新自訂品項...", "success");
+            await syncCustomItemsFromGas({ silent: false });
+        } else if (gasUrl) {
+            syncCustomItemsFromGas({ silent: true });
+        }
+
+        // D. 註冊 Firebase 安全認證與即時同步（若有環境設定時啟用）
+        if (auth && firebaseConfig.apiKey) {
             onAuthStateChanged(auth, (usr) => {
                 firebaseUser = usr;
                 if (usr) {
@@ -1699,7 +2190,7 @@ return ContentService.createTextOutput(JSON.stringify({
                 }
             });
             await initAuthentication();
-        } else {
+        } else if (!gasUrl) {
             updateSyncStatus('offline');
         }
     });
