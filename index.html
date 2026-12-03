@@ -380,7 +380,7 @@
                             商品盤點目錄
                         </h2>
                         <div class="text-xs text-slate-400 flex items-center gap-1">
-                            <span class="hidden sm:inline">💡 可直接點擊右側數字手動輸入（支援小數）|</span>
+                            <span class="hidden sm:inline">💡 可直接點擊右側輸入框填寫（支援 0 與小數）|</span>
                             目前篩選出 <span id="filtered-items-count"
                                 class="text-emerald-400 font-bold text-sm">0</span> 筆品項
                         </div>
@@ -413,7 +413,7 @@
                     <button id="btn-submit-batch"
                         class="w-full sm:w-auto px-6 py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-500/20">
                         <i data-lucide="send" class="w-4 h-4"></i>
-                        批次送出所有填寫項目 (送出後歸零)
+                        批次送出所有填寫項目 (送出後清空)
                     </button>
                 </div>
 
@@ -572,12 +572,20 @@
     let globalItemOrder = []; // 全域排序 ID 清單
     let gasUrl = localStorage.getItem('inventory_gas_url') || '';
 
-    // 數值精準度輔助（支援整數與小數，避免浮點數誤差）
+    // 數值精準度輔助（支援 0、正整數與小數，避免浮點數誤差）
     const roundQty = (val) => {
         const n = Number(val);
         if (!Number.isFinite(n) || n <= 0) return 0;
         return Math.round(n * 1000) / 1000;
     };
+
+    // 判斷品項是否已被手動填入數量（包含明確輸入 0）
+    const hasLocalCount = (id) => (
+        Object.prototype.hasOwnProperty.call(localCounts, id) &&
+        typeof localCounts[id] === 'number' &&
+        Number.isFinite(localCounts[id]) &&
+        localCounts[id] >= 0
+    );
 
     const escapeHtml = (str) => String(str ?? '')
         .replace(/&/g, '&amp;')
@@ -951,15 +959,19 @@
         }
 
         container.innerHTML = filtered.map(item => {
-            const qty = roundQty(localCounts[item.id] || 0);
+            const isFilled = hasLocalCount(item.id);
+            const qty = isFilled ? roundQty(localCounts[item.id]) : '';
             const safeId = escapeHtml(item.id);
             const safeCode = escapeHtml(item.code);
             const safeCategory = escapeHtml(item.category);
             const safeName = escapeHtml(item.name);
             const safeUnit = escapeHtml(item.unit);
+            const inputColorClass = !isFilled
+                ? 'border-slate-800 text-slate-200'
+                : (qty === 0 ? 'border-amber-500/70 text-amber-300' : 'border-emerald-500/60 text-emerald-400');
             return `
-                <div class="item-card p-3.5 sm:p-4 rounded-xl border transition-all animate-fadeIn flex gap-3 items-start ${qty > 0
-                    ? 'bg-slate-900/90 border-emerald-500 shadow-md'
+                <div class="item-card p-3.5 sm:p-4 rounded-xl border transition-all animate-fadeIn flex gap-3 items-start ${isFilled
+                    ? (qty === 0 ? 'bg-slate-900/90 border-amber-500/80 shadow-md' : 'bg-slate-900/90 border-emerald-500 shadow-md')
                     : 'bg-slate-900/40 border-slate-800/80 hover:border-slate-700 hover:bg-slate-900/60'
                 }" data-id="${safeId}">
                     <!-- 拖曳控制把手 (滑鼠滑動、手指重壓拖拉皆完美適配) -->
@@ -994,9 +1006,10 @@
                                     id="display-${safeId}"
                                     data-id="${safeId}"
                                     value="${qty}"
+                                    placeholder="未填"
                                     aria-label="${safeName} 盤點數量"
-                                    title="點擊可直接手動輸入數量（支援小數）"
-                                    class="count-input w-20 sm:w-24 bg-slate-950/90 border ${qty > 0 ? 'border-emerald-500/60 text-emerald-400' : 'border-slate-800 text-slate-200'} focus:border-emerald-400 focus:ring-1 focus:ring-emerald-500 rounded-lg px-2 py-1 text-right text-xl sm:text-2xl font-extrabold focus:outline-none transition-all" />
+                                    title="點擊可直接手動輸入數量（可輸入 0 或小數）"
+                                    class="count-input w-20 sm:w-24 bg-slate-950/90 border ${inputColorClass} placeholder:text-slate-600 placeholder:text-sm placeholder:font-medium focus:border-emerald-400 focus:ring-1 focus:ring-emerald-500 rounded-lg px-2 py-1 text-right text-xl sm:text-2xl font-extrabold focus:outline-none transition-all" />
                                 <span class="text-xs text-slate-500 font-medium">${safeUnit}</span>
                             </div>
                         </div>
@@ -1004,23 +1017,25 @@
                         <!-- 快速微調與單筆提交 -->
                         <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between pt-2 border-t border-slate-800/60">
                             <div class="flex flex-wrap items-center gap-1.5">
-                                <button class="btn-modify w-9 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-300 rounded-lg flex items-center justify-center transition-all" data-id="${safeId}" data-val="-1">
+                                <button class="btn-modify w-9 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-300 rounded-lg flex items-center justify-center transition-all" data-id="${safeId}" data-val="-1" title="減 1">
                                     <i data-lucide="minus" class="w-4 h-4"></i>
                                 </button>
-                                <!-- 💡 一鍵歸零按鈕 -->
-                                <button class="btn-modify px-3.5 h-9 bg-rose-950/40 border border-rose-900/50 hover:bg-rose-900 text-rose-400 rounded-lg text-xs font-bold transition-all" data-id="${safeId}" data-val="zero">0</button>
+                                <!-- 💡 填入 0（無庫存可送出） -->
+                                <button class="btn-modify px-3.5 h-9 bg-amber-950/40 border border-amber-800/60 hover:bg-amber-900/60 text-amber-300 rounded-lg text-xs font-bold transition-all" data-id="${safeId}" data-val="zero" title="填入 0 並可送出">0</button>
                                 
                                 <button class="btn-modify px-3.5 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-emerald-400 rounded-lg text-xs font-bold transition-all" data-id="${safeId}" data-val="1">+1</button>
                                 <button class="btn-modify px-3.5 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-emerald-400 rounded-lg text-xs font-bold transition-all" data-id="${safeId}" data-val="5">+5</button>
                                 <button class="btn-modify px-3.5 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-emerald-400 rounded-lg text-xs font-bold transition-all" data-id="${safeId}" data-val="10">+10</button>
+                                <!-- 清除回未填狀態 -->
+                                <button class="btn-modify px-2.5 h-9 bg-rose-950/40 border border-rose-900/50 hover:bg-rose-900 text-rose-400 rounded-lg text-xs font-bold transition-all" data-id="${safeId}" data-val="clear" title="清除目前未送出數值">清除</button>
                             </div>
 
-                            <button class="btn-submit-single h-9 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${qty > 0
+                            <button class="btn-submit-single h-9 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${isFilled
                                 ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg cursor-pointer'
                                 : 'bg-slate-950 border border-slate-800 text-slate-500 cursor-not-allowed'
-                            }" data-id="${safeId}" ${qty > 0 ? '' : 'disabled'}>
+                            }" data-id="${safeId}" ${isFilled ? '' : 'disabled'}>
                                 <i data-lucide="send" class="w-3.5 h-3.5"></i>
-                                <span>送出並歸零</span>
+                                <span>送出並清空</span>
                             </button>
                         </div>
                     </div>
@@ -1035,26 +1050,31 @@
 
     // 即時更新單筆卡片高亮、輸入框與送出按鈕狀態（不重繪整個列表，不中斷手機鍵盤輸入）
     const updateCardVisualState = (id, syncInputValue = true) => {
-        const qty = roundQty(localCounts[id] || 0);
+        const isFilled = hasLocalCount(id);
+        const qty = isFilled ? roundQty(localCounts[id]) : null;
         const inputEl = document.getElementById(`display-${id}`);
         if (!inputEl) return;
 
         if (syncInputValue) {
-            inputEl.value = qty;
+            inputEl.value = isFilled ? qty : '';
         }
 
-        inputEl.className = `count-input w-20 sm:w-24 bg-slate-950/90 border ${qty > 0 ? 'border-emerald-500/60 text-emerald-400' : 'border-slate-800 text-slate-200'} focus:border-emerald-400 focus:ring-1 focus:ring-emerald-500 rounded-lg px-2 py-1 text-right text-xl sm:text-2xl font-extrabold focus:outline-none transition-all`;
+        const inputColorClass = !isFilled
+            ? 'border-slate-800 text-slate-200'
+            : (qty === 0 ? 'border-amber-500/70 text-amber-300' : 'border-emerald-500/60 text-emerald-400');
+
+        inputEl.className = `count-input w-20 sm:w-24 bg-slate-950/90 border ${inputColorClass} placeholder:text-slate-600 placeholder:text-sm placeholder:font-medium focus:border-emerald-400 focus:ring-1 focus:ring-emerald-500 rounded-lg px-2 py-1 text-right text-xl sm:text-2xl font-extrabold focus:outline-none transition-all`;
 
         const card = inputEl.closest('.item-card');
         if (card) {
-            card.className = `item-card p-3.5 sm:p-4 rounded-xl border transition-all flex gap-3 items-start ${qty > 0
-                ? 'bg-slate-900/90 border-emerald-500 shadow-md'
+            card.className = `item-card p-3.5 sm:p-4 rounded-xl border transition-all flex gap-3 items-start ${isFilled
+                ? (qty === 0 ? 'bg-slate-900/90 border-amber-500/80 shadow-md' : 'bg-slate-900/90 border-emerald-500 shadow-md')
                 : 'bg-slate-900/40 border-slate-800/80 hover:border-slate-700 hover:bg-slate-900/60'
             }`;
             const submitBtn = card.querySelector('.btn-submit-single');
             if (submitBtn) {
-                submitBtn.disabled = !(qty > 0);
-                submitBtn.className = `btn-submit-single h-9 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${qty > 0
+                submitBtn.disabled = !isFilled;
+                submitBtn.className = `btn-submit-single h-9 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${isFilled
                     ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg cursor-pointer'
                     : 'bg-slate-950 border border-slate-800 text-slate-500 cursor-not-allowed'
                 }`;
@@ -1063,12 +1083,10 @@
     };
 
     const bindItemEvents = () => {
-        // 手動輸入數量事件（支援整數與小數）
+        // 手動輸入數量事件（支援 0、正整數與小數）
         document.querySelectorAll('.count-input').forEach(input => {
             input.addEventListener('focus', (e) => {
-                if (e.target.value === '0') {
-                    e.target.value = '';
-                } else {
+                if (e.target.value !== '') {
                     e.target.select();
                 }
             });
@@ -1077,7 +1095,7 @@
                 const id = e.target.getAttribute('data-id');
                 const raw = e.target.value.trim();
                 if (raw === '') {
-                    localCounts[id] = 0;
+                    delete localCounts[id];
                     updateCardVisualState(id, false);
                     return;
                 }
@@ -1094,8 +1112,17 @@
             input.addEventListener('blur', (e) => {
                 const id = e.target.getAttribute('data-id');
                 const raw = e.target.value.trim();
+                if (raw === '') {
+                    delete localCounts[id];
+                    updateCardVisualState(id, true);
+                    return;
+                }
                 const parsed = parseFloat(raw);
-                localCounts[id] = (raw === '' || Number.isNaN(parsed) || parsed < 0) ? 0 : roundQty(parsed);
+                if (Number.isNaN(parsed)) {
+                    delete localCounts[id];
+                } else {
+                    localCounts[id] = parsed < 0 ? 0 : roundQty(parsed);
+                }
                 updateCardVisualState(id, true);
             });
 
@@ -1113,12 +1140,14 @@
                 const id = e.currentTarget.getAttribute('data-id');
                 const valAttr = e.currentTarget.getAttribute('data-val');
                 
-                // 💡 判斷是否點擊了歸零按鈕
-                if (valAttr === 'zero') {
+                if (valAttr === 'clear') {
+                    delete localCounts[id];
+                } else if (valAttr === 'zero') {
                     localCounts[id] = 0;
                 } else {
                     const val = parseFloat(valAttr);
-                    localCounts[id] = roundQty((localCounts[id] || 0) + val);
+                    const current = hasLocalCount(id) ? localCounts[id] : 0;
+                    localCounts[id] = roundQty(current + val);
                 }
                 
                 updateCardVisualState(id, true);
@@ -1129,8 +1158,8 @@
             btn.addEventListener('click', async (e) => {
                 const id = e.currentTarget.getAttribute('data-id');
                 const item = allItemsList().find(i => i.id === id);
-                if (item) {
-                    await handlePostSingle(item, roundQty(localCounts[id] || 0));
+                if (item && hasLocalCount(id)) {
+                    await handlePostSingle(item, localCounts[id]);
                 }
             });
         });
@@ -1460,11 +1489,11 @@
     };
 
     const handlePostSingle = async (item, qty) => {
-        const cleanQty = roundQty(qty);
-        if (cleanQty <= 0) {
-            addToast("請輸入大於 0 的盤點數量", "info");
+        if (qty === undefined || qty === null || qty === '' || !Number.isFinite(Number(qty)) || Number(qty) < 0) {
+            addToast("請先輸入盤點數量（可輸入 0）", "info");
             return;
         }
+        const cleanQty = roundQty(qty);
 
         const localId = "local-" + Date.now() + "-" + Math.random().toString(36).substring(2, 7);
         const finalOperator = operatorName.trim() || "阿美";
@@ -1486,7 +1515,7 @@
         renderLiveTotals();
         renderDetailedLogs();
 
-        localCounts[item.id] = 0; // 本地點數直接歸零，以利下次使用
+        delete localCounts[item.id]; // 送出後清空該筆輸入狀態，避免重複送出
         updateCardVisualState(item.id, true);
         addToast(`🎉 送出成功！「${item.name}」已寫入 ${cleanQty} ${item.unit}`, "success");
 
@@ -1503,9 +1532,9 @@
     };
 
     const handlePostBatch = async () => {
-        const itemsWithQty = allItemsList().filter(item => roundQty(localCounts[item.id] || 0) > 0);
+        const itemsWithQty = allItemsList().filter(item => hasLocalCount(item.id));
         if (itemsWithQty.length === 0) {
-            addToast("尚未輸入任何項目的盤點數量", "info");
+            addToast("尚未輸入任何項目的盤點數量（可輸入 0 或大於 0）", "info");
             return;
         }
 
@@ -1531,8 +1560,8 @@
         renderLiveTotals();
         renderDetailedLogs();
 
-        // 歸零所有項目
-        allItemsList().forEach(item => { localCounts[item.id] = 0; });
+        // 清空所有已填寫項目
+        allItemsList().forEach(item => { delete localCounts[item.id]; });
         renderItemList();
         addToast(`🚀 批次送出成功！已寫入 ${batchLogs.length} 筆商品數量`, "success");
 
