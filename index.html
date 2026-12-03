@@ -3,6 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
     <title>雲端智慧型即時盤點系統</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
@@ -89,6 +92,7 @@
                     <h1 class="text-xl font-bold tracking-tight text-white">
                         雲端智慧型即時盤點系統
                     </h1>
+                    <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-slate-800 text-slate-400 border border-slate-700">v2.3</span>
                     <!-- 實時雲端連線狀態燈 -->
                     <div id="sync-status-badge"
                         class="px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-1">
@@ -324,7 +328,7 @@
 </div>
 
 <!-- --- 主體區塊 --- -->
-<main class="max-w-7xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
+<main class="max-w-7xl mx-auto px-4 py-6 pb-24 sm:pb-6 sm:px-6 lg:px-8">
 
     <!-- 功能特色亮點看板 (手機版隱藏，電腦版顯示以維持極簡) -->
     <div class="hidden sm:grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
@@ -484,16 +488,22 @@
 
 <!-- --- 手機底部快捷人員指示條 (iOS/Android 友善) --- -->
 <div
-    class="fixed bottom-0 left-0 right-0 bg-slate-950 border-t border-slate-800 px-4 py-3 text-center sm:hidden z-30 shadow-2xl flex justify-between items-center">
-    <div class="flex items-center gap-2">
-        <i data-lucide="smartphone" class="w-4 h-4 text-emerald-400"></i>
-        <span class="text-xs text-slate-300 font-medium">當前盤點員: <strong id="mobile-operator-indicator"
+    class="fixed bottom-0 left-0 right-0 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 px-3 py-2.5 text-center sm:hidden z-30 shadow-2xl flex justify-between items-center gap-2">
+    <div class="flex items-center gap-1.5 min-w-0">
+        <i data-lucide="smartphone" class="w-4 h-4 text-emerald-400 flex-shrink-0"></i>
+        <span class="text-xs text-slate-300 font-medium truncate">盤點員: <strong id="mobile-operator-indicator"
                 class="text-emerald-400">阿美</strong></span>
     </div>
-    <button id="btn-mobile-submit"
-        class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-4 py-1.5 rounded-lg text-xs transition-all shadow-md">
-        批次送出已填寫
-    </button>
+    <div class="flex items-center gap-1.5 flex-shrink-0">
+        <button id="btn-mobile-clear" type="button"
+            class="bg-rose-950/60 hover:bg-rose-900 border border-rose-800/80 text-rose-300 font-bold px-3 py-1.5 rounded-lg text-xs transition-all">
+            清除未送
+        </button>
+        <button id="btn-mobile-submit" type="button"
+            class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-3.5 py-1.5 rounded-lg text-xs transition-all shadow-md">
+            批次送出
+        </button>
+    </div>
 </div>
 
 <!-- Firebase SDK 模組與自訂盤點逻辑 -->
@@ -1015,19 +1025,19 @@
                         </div>
 
                         <!-- 快速微調與單筆提交 -->
-                        <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between pt-2 border-t border-slate-800/60">
-                            <div class="flex flex-wrap items-center gap-1.5">
-                                <button class="btn-modify w-9 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-300 rounded-lg flex items-center justify-center transition-all" data-id="${safeId}" data-val="-1" title="減 1">
+                        <div class="flex flex-col sm:flex-row gap-2.5 sm:gap-3 items-stretch sm:items-center justify-between pt-2 border-t border-slate-800/60">
+                            <div class="grid grid-cols-6 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto">
+                                <button type="button" class="btn-modify h-9 sm:w-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-300 rounded-lg flex items-center justify-center transition-all" data-id="${safeId}" data-val="-1" title="減 1">
                                     <i data-lucide="minus" class="w-4 h-4"></i>
                                 </button>
                                 <!-- 💡 填入 0（無庫存可送出） -->
-                                <button class="btn-modify px-3.5 h-9 bg-amber-950/40 border border-amber-800/60 hover:bg-amber-900/60 text-amber-300 rounded-lg text-xs font-bold transition-all" data-id="${safeId}" data-val="zero" title="填入 0 並可送出">0</button>
+                                <button type="button" class="btn-modify sm:px-3.5 h-9 bg-amber-950/40 border border-amber-800/60 hover:bg-amber-900/60 text-amber-300 rounded-lg text-xs font-bold flex items-center justify-center transition-all" data-id="${safeId}" data-val="zero" title="填入 0 並可送出">0</button>
                                 
-                                <button class="btn-modify px-3.5 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-emerald-400 rounded-lg text-xs font-bold transition-all" data-id="${safeId}" data-val="1">+1</button>
-                                <button class="btn-modify px-3.5 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-emerald-400 rounded-lg text-xs font-bold transition-all" data-id="${safeId}" data-val="5">+5</button>
-                                <button class="btn-modify px-3.5 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-emerald-400 rounded-lg text-xs font-bold transition-all" data-id="${safeId}" data-val="10">+10</button>
+                                <button type="button" class="btn-modify sm:px-3.5 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-emerald-400 rounded-lg text-xs font-bold flex items-center justify-center transition-all" data-id="${safeId}" data-val="1">+1</button>
+                                <button type="button" class="btn-modify sm:px-3.5 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-emerald-400 rounded-lg text-xs font-bold flex items-center justify-center transition-all" data-id="${safeId}" data-val="5">+5</button>
+                                <button type="button" class="btn-modify sm:px-3.5 h-9 bg-slate-950 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-emerald-400 rounded-lg text-xs font-bold flex items-center justify-center transition-all" data-id="${safeId}" data-val="10">+10</button>
                                 <!-- 清除回未填狀態 -->
-                                <button class="btn-modify px-2.5 h-9 bg-rose-950/40 border border-rose-900/50 hover:bg-rose-900 text-rose-400 rounded-lg text-xs font-bold transition-all" data-id="${safeId}" data-val="clear" title="清除目前未送出數值">清除</button>
+                                <button type="button" class="btn-modify sm:px-2.5 h-9 bg-rose-950/40 border border-rose-900/50 hover:bg-rose-900 text-rose-400 rounded-lg text-xs font-bold flex items-center justify-center transition-all" data-id="${safeId}" data-val="clear" title="清除目前未送出數值">清除</button>
                             </div>
 
                             <button class="btn-submit-single h-9 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${isFilled
@@ -2013,6 +2023,16 @@ function doGet(e) {
 
         document.getElementById('btn-submit-batch').addEventListener('click', handlePostBatch);
         document.getElementById('btn-mobile-submit').addEventListener('click', handlePostBatch);
+        document.getElementById('btn-mobile-clear')?.addEventListener('click', () => {
+            const filledIds = Object.keys(localCounts).filter(id => hasLocalCount(id));
+            if (filledIds.length === 0) {
+                addToast("目前沒有未送出的輸入數字", "info");
+                return;
+            }
+            filledIds.forEach(id => { delete localCounts[id]; });
+            renderItemList();
+            addToast(`已清除 ${filledIds.length} 筆未送出的數字`, "info");
+        });
 
         document.getElementById('btn-clear-all').addEventListener('click', async () => {
             const ok = await showCustomConfirm("警告：刪除歷史明細", "確定要清空所有的盤點歷史紀錄與累計數據嗎？此操作將同時清空現場所有協同手機端的顯示資料！");
