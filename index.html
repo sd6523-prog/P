@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>雲端智慧型即時盤點系統</title>
+    <title>雲端智慧型即時盤點與包材庫存系統</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <!-- Lucide Icons -->
@@ -92,7 +92,7 @@
                     <h1 class="text-xl font-bold tracking-tight text-white">
                         雲端智慧型即時盤點系統
                     </h1>
-                    <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-slate-800 text-slate-400 border border-slate-700">v2.5</span>
+                    <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-slate-800 text-slate-400 border border-slate-700">v3.0</span>
                     <!-- 實時雲端連線狀態燈 -->
                     <div id="sync-status-badge"
                         class="px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-1">
@@ -100,7 +100,7 @@
                         <span id="sync-status-text">連線中...</span>
                     </div>
                 </div>
-                <p class="text-xs text-slate-400 font-normal">多手機即時同步 · 自訂品項排序 · 送出即自動歸零</p>
+                <p class="text-xs text-slate-400 font-normal">多手機即時同步 · 盤點目錄 · 庫存表進出管理</p>
             </div>
         </div>
 
@@ -110,7 +110,7 @@
                 class="bg-slate-900 border border-slate-800 rounded-xl p-1.5 flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <div class="flex items-center gap-1.5 px-2 text-slate-400 text-sm">
                     <i data-lucide="user" class="w-4 h-4 text-emerald-400"></i>
-                    <span class="hidden sm:inline font-medium">盤點人:</span>
+                    <span class="hidden sm:inline font-medium">操作人:</span>
                 </div>
 
                 <select id="operator-select"
@@ -127,7 +127,7 @@
             <button id="btn-open-add-modal"
                 class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-lg shadow-emerald-500/10">
                 <i data-lucide="plus-circle" class="w-4 h-4"></i>
-                <span>新增品項</span>
+                <span id="btn-open-add-label">新增品項</span>
             </button>
 
             <!-- 雲端試算表設定 -->
@@ -139,16 +139,36 @@
 
             <button id="btn-refresh-sync"
                 class="p-2 bg-slate-900 border border-slate-800 text-slate-400 hover:text-white rounded-xl transition-all"
-                title="立即同步雲端自訂品項">
+                title="立即同步雲端資料（自訂品項與包材庫存）">
                 <i data-lucide="refresh-cw" class="w-5 h-5"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- --- 主功能模式切換列（盤點系統 / 庫存表） --- -->
+    <div class="border-t border-slate-800/80 bg-slate-950/95">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center gap-2">
+            <button id="mode-btn-count" type="button"
+                class="flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/15">
+                <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+                <span>盤點系統</span>
+            </button>
+            <button id="mode-btn-stock" type="button"
+                class="flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800 hover:text-white">
+                <i data-lucide="package" class="w-4 h-4"></i>
+                <span>庫存表</span>
+                <span id="mode-stock-alert-badge"
+                    class="hidden px-1.5 py-0.5 text-[10px] font-extrabold rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                    0 缺貨
+                </span>
             </button>
         </div>
     </div>
 </header>
 
-<!-- --- 手機專用極簡分頁切換列 (只在手機/平板 lg:hidden 顯示) --- -->
+<!-- --- 手機專用極簡分頁切換列（盤點模式） --- -->
 <div id="mobile-tab-bar"
-    class="flex lg:hidden border-b border-slate-800 bg-slate-950/95 backdrop-blur-md sticky top-[110px] sm:top-[57px] z-30 justify-around text-xs font-bold shadow-lg">
+    class="flex lg:hidden border-b border-slate-800 bg-slate-950/95 backdrop-blur-md z-30 justify-around text-xs font-bold shadow-lg">
     <button id="tab-btn-list"
         class="flex-1 py-3 text-center border-b-2 border-emerald-500 text-emerald-400 flex items-center justify-center gap-1 transition-all">
         <i data-lucide="list-todo" class="w-4 h-4"></i>盤點目錄
@@ -232,7 +252,7 @@
                         </div>
                         <p class="text-xs text-slate-500 mt-2 flex items-center gap-1.5">
                             <i data-lucide="info" class="w-3.5 h-3.5 text-emerald-400 flex-shrink-0"></i>
-                            <span>💡 系統會自動記憶此網址在您的裝置中，並於試算表自動建立「<strong>自訂品項</strong>」工作表雙向同步！點「<strong>複製同步連結</strong>」傳到手機打開，即可免手動設定直接同步。</span>
+                            <span>💡 系統會自動記憶此網址在您的裝置中，並於試算表自動建立「<strong>盤點紀錄</strong>」、「<strong>自訂品項</strong>」、「<strong>包材庫存表</strong>」與「<strong>包材進出貨紀錄</strong>」工作表雙向同步！點「<strong>複製同步連結</strong>」傳到手機打開即可免手動設定。</span>
                         </p>
                     </div>
                 </div>
@@ -327,8 +347,8 @@
     </div>
 </div>
 
-<!-- --- 主體區塊 --- -->
-<main class="max-w-7xl mx-auto px-4 py-6 pb-24 sm:pb-6 sm:px-6 lg:px-8">
+<!-- --- 主體區塊：盤點系統 --- -->
+<main id="count-main" class="max-w-7xl mx-auto px-4 py-6 pb-24 sm:pb-6 sm:px-6 lg:px-8">
 
     <!-- 功能特色亮點看板 (手機版隱藏，電腦版顯示以維持極簡) -->
     <div class="hidden sm:grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
@@ -486,8 +506,8 @@
 
 </main>
 
-<!-- --- 手機底部快捷人員指示條 (iOS/Android 友善) --- -->
-<div
+<!-- --- 手機底部快捷人員指示條 (盤點模式，iOS/Android 友善) --- -->
+<div id="count-mobile-bottom-bar"
     class="fixed bottom-0 left-0 right-0 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 px-3 py-2.5 text-center sm:hidden z-30 shadow-2xl flex justify-between items-center gap-2">
     <div class="flex items-center gap-1.5 min-w-0">
         <i data-lucide="smartphone" class="w-4 h-4 text-emerald-400 flex-shrink-0"></i>
@@ -506,6 +526,420 @@
     </div>
 </div>
 
+<!-- --- 手機專用分頁切換列（庫存表模式） --- -->
+<div id="stock-mobile-tab-bar"
+    class="hidden lg:hidden border-b border-slate-800 bg-slate-950/95 backdrop-blur-md z-30 justify-around text-xs font-bold shadow-lg">
+    <button id="stock-tab-btn-table" type="button"
+        class="flex-1 py-3 text-center border-b-2 border-emerald-500 text-emerald-400 flex items-center justify-center gap-1.5 transition-all">
+        <i data-lucide="package" class="w-4 h-4"></i>庫存表
+    </button>
+    <button id="stock-tab-btn-logs" type="button"
+        class="flex-1 py-3 text-center border-b-2 border-transparent text-slate-400 flex items-center justify-center gap-1.5 transition-all">
+        <i data-lucide="history" class="w-4 h-4"></i>進出貨紀錄
+    </button>
+</div>
+
+<!-- --- 主體區塊：63-5 料架包材庫存表 --- -->
+<main id="stock-main" class="max-w-7xl mx-auto px-4 py-6 pb-12 sm:px-6 lg:px-8 hidden">
+
+    <!-- 舊版 GAS 提示條（偵測到 v2 試算表腳本時才顯示） -->
+    <div id="stock-gas-upgrade-banner"
+        class="hidden mb-5 bg-amber-950/40 border border-amber-500/40 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-fadeIn">
+        <div class="flex items-start gap-3">
+            <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5"></i>
+            <div class="text-xs sm:text-sm text-amber-200 leading-relaxed">
+                <strong>偵測到舊版試算表腳本 (v2)：</strong>本機已正常記憶庫存變動；若要將「包材庫存表」與「進出貨紀錄」跨手機同步至 Google 試算表，請複製新版 <strong>v3 腳本</strong>並於 Apps Script 更新部署。
+            </div>
+        </div>
+        <button id="btn-stock-copy-gas-v3" type="button"
+            class="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold rounded-xl text-xs whitespace-nowrap transition-all">
+            複製新版 v3 腳本
+        </button>
+    </div>
+
+    <!-- 庫存即時狀態 KPI 看板 -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+        <div
+            class="bg-gradient-to-br from-slate-900 to-slate-950 border border-slate-800/80 rounded-2xl p-4 shadow-sm animate-fadeIn">
+            <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs text-slate-400 font-medium">庫存品項總數</span>
+                <div class="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400">
+                    <i data-lucide="boxes" class="w-4 h-4"></i>
+                </div>
+            </div>
+            <div class="flex items-baseline gap-2">
+                <span id="stock-kpi-total" class="text-2xl font-extrabold text-white tabular-nums">0</span>
+                <span id="stock-kpi-racks" class="text-[11px] text-slate-500">料架板1 / 板2</span>
+            </div>
+        </div>
+
+        <button id="btn-kpi-filter-zero" type="button"
+            class="text-left bg-gradient-to-br from-slate-900 to-slate-950 border border-slate-800/80 hover:border-rose-500/50 rounded-2xl p-4 shadow-sm transition-all animate-fadeIn">
+            <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs text-slate-400 font-medium">缺貨（庫存 0）</span>
+                <div class="p-1.5 rounded-lg bg-rose-500/10 text-rose-400">
+                    <i data-lucide="alert-circle" class="w-4 h-4"></i>
+                </div>
+            </div>
+            <div class="flex items-baseline gap-2">
+                <span id="stock-kpi-zero" class="text-2xl font-extrabold text-rose-400 tabular-nums">0</span>
+                <span class="text-[11px] text-slate-500">點擊快速篩選</span>
+            </div>
+        </button>
+
+        <button id="btn-kpi-filter-low" type="button"
+            class="text-left bg-gradient-to-br from-slate-900 to-slate-950 border border-slate-800/80 hover:border-amber-500/50 rounded-2xl p-4 shadow-sm transition-all animate-fadeIn">
+            <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs text-slate-400 font-medium">低庫存提醒（≤ 1）</span>
+                <div class="p-1.5 rounded-lg bg-amber-500/10 text-amber-400">
+                    <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                </div>
+            </div>
+            <div class="flex items-baseline gap-2">
+                <span id="stock-kpi-low" class="text-2xl font-extrabold text-amber-400 tabular-nums">0</span>
+                <span class="text-[11px] text-slate-500">含缺貨品項</span>
+            </div>
+        </button>
+
+        <div
+            class="bg-gradient-to-br from-slate-900 to-slate-950 border border-slate-800/80 rounded-2xl p-4 shadow-sm animate-fadeIn">
+            <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs text-slate-400 font-medium">今日進出貨異動</span>
+                <div class="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400">
+                    <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
+                </div>
+            </div>
+            <div class="flex items-baseline gap-2">
+                <span id="stock-kpi-today" class="text-2xl font-extrabold text-indigo-300 tabular-nums">0</span>
+                <span id="stock-kpi-today-detail" class="text-[11px] text-slate-500">進 0 / 領 0</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 雙欄版面：左側 63-5 料架庫存明細（8 格）+ 右側進出貨紀錄與說明（4 格） -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- 左側：63-5 料架包材庫存總表 -->
+        <div id="stock-col-left" class="lg:col-span-8 space-y-5">
+            <div class="bg-slate-950 rounded-2xl border border-slate-800 p-4 sm:p-6 shadow-lg">
+
+                <!-- 標題與功能列 -->
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-5">
+                    <div>
+                        <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="package" class="w-5 h-5 text-emerald-400"></i>
+                            理貨袋類、包裝盒 63-5 料架庫存明細表
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-1">
+                            目前顯示 <span id="stock-filtered-count" class="text-emerald-400 font-bold">0</span> 項包材 · 點擊各品項右側「進貨」或「領用」即時更新庫存
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                        <button id="btn-stock-open-add" type="button"
+                            class="px-3 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold rounded-xl text-xs flex items-center gap-1.5 transition-all">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                            新增包材品項
+                        </button>
+                        <button id="btn-stock-export-table" type="button"
+                            class="px-3 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-emerald-400 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            匯出庫存表
+                        </button>
+                        <button id="btn-stock-push-sheet" type="button"
+                            class="px-3 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-teal-300 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all"
+                            title="將目前完整庫存表寫入 Google 試算表的「包材庫存表」工作表">
+                            <i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i>
+                            同步至試算表
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 搜尋與料架篩選 -->
+                <div class="space-y-3 mb-5">
+                    <div class="relative">
+                        <i data-lucide="search"
+                            class="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                        <input id="stock-search-input" type="text" placeholder="搜尋包材名稱、分類（如 OPP、PE、束口膠帶）或料架..."
+                            class="w-full bg-slate-900 border border-slate-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-xl py-2.5 pl-10 pr-4 text-sm text-slate-200 placeholder:text-slate-600 transition-all focus:outline-none" />
+                    </div>
+
+                    <div id="stock-filter-tabs" class="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none"></div>
+                </div>
+
+                <!-- 庫存表列表容器（依料架板1 / 料架板2 分組呈現） -->
+                <div id="stock-list-container" class="space-y-5">
+                    <!-- 動態渲染 -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 右側：進出貨異動紀錄 + 記錄規範 -->
+        <div id="stock-col-right" class="lg:col-span-4 space-y-5">
+
+            <!-- 1. 進出貨異動紀錄 -->
+            <div class="bg-slate-950 rounded-2xl border border-slate-800 p-4 sm:p-5 shadow-lg">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="text-md font-bold text-white flex items-center gap-2">
+                        <i data-lucide="history" class="w-5 h-5 text-emerald-400"></i>
+                        進貨 / 領用異動紀錄
+                    </h3>
+                    <button id="btn-stock-export-logs" type="button"
+                        class="text-xs text-teal-400 hover:text-teal-300 font-bold inline-flex items-center gap-1">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        匯出紀錄
+                    </button>
+                </div>
+
+                <!-- 篩選類型 -->
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <div id="stock-log-filter-bar" class="flex gap-1">
+                        <button type="button" data-log-filter="all"
+                            class="stock-log-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500 text-slate-950">全部</button>
+                        <button type="button" data-log-filter="in"
+                            class="stock-log-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-400 border border-slate-800">進貨</button>
+                        <button type="button" data-log-filter="out"
+                            class="stock-log-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-400 border border-slate-800">領用</button>
+                        <button type="button" data-log-filter="adjust"
+                            class="stock-log-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-400 border border-slate-800">校正</button>
+                    </div>
+                    <button id="btn-stock-clear-logs" type="button"
+                        class="text-[10px] text-rose-400 hover:text-rose-300 flex items-center gap-1">
+                        <i data-lucide="trash-2" class="w-3 h-3"></i>
+                        清空紀錄
+                    </button>
+                </div>
+
+                <div id="stock-logs-container" class="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                    <!-- 動態渲染 -->
+                </div>
+            </div>
+
+            <!-- 2. 63-5 料架補料 / 領用規範說明（對應原始 Excel 備註） -->
+            <div class="bg-slate-950 rounded-2xl border border-slate-800 p-4 sm:p-5 shadow-lg">
+                <h3 class="text-sm font-bold text-white flex items-center gap-2 mb-3">
+                    <i data-lucide="info" class="w-4 h-4 text-teal-400"></i>
+                    63-5 料架補料 / 領用記錄規範
+                </h3>
+                <ul class="space-y-2 text-xs text-slate-400 leading-relaxed list-disc pl-4">
+                    <li>如有補料（進貨）、領用，請即時修改數據。</li>
+                    <li>每次補料、領用盡量以<strong class="text-slate-200">整數</strong>為記錄單位。</li>
+                    <li>袋類以 <strong class="text-emerald-400">0.5</strong> 或 <strong class="text-emerald-400">1</strong> 為記錄單位。</li>
+                    <li>包裝盒以每條包裝數量為基本單位，例一條 <strong class="text-amber-300">100</strong>，每次補料則為 <strong class="text-amber-300">100</strong> 作進出。</li>
+                </ul>
+                <div class="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
+                    <span class="text-[11px] text-slate-500">資料來源：包材庫存明細表</span>
+                    <button id="btn-stock-reset-preset" type="button"
+                        class="text-[11px] text-slate-400 hover:text-rose-400 underline transition-all">
+                        重設為初始庫存
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</main>
+
+<!-- --- 進貨 / 領用 / 校正 彈出視窗 (Modal) --- -->
+<div id="stock-action-modal"
+    class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div
+        class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden animate-fadeIn">
+        <div class="p-4 sm:p-5 border-b border-slate-800 flex justify-between items-center bg-slate-950">
+            <div class="min-w-0">
+                <div class="flex items-center gap-1.5 mb-1">
+                    <span id="stock-modal-rack"
+                        class="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-800 text-slate-300">料架板1</span>
+                    <span id="stock-modal-category"
+                        class="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">OPP</span>
+                </div>
+                <h3 id="stock-modal-item-name" class="font-bold text-base sm:text-lg text-white truncate">品項名稱</h3>
+            </div>
+            <button id="btn-close-stock-modal" type="button"
+                class="p-1.5 rounded-lg bg-slate-900 text-slate-400 hover:text-white flex-shrink-0">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <form id="stock-action-form" class="p-5 space-y-4">
+            <!-- 操作模式切換：進貨 / 領用 / 校正 -->
+            <div class="grid grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                <button type="button" id="stock-type-btn-in"
+                    class="py-2 rounded-lg text-xs font-extrabold transition-all flex items-center justify-center gap-1 bg-emerald-500 text-slate-950">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>進貨 (+)
+                </button>
+                <button type="button" id="stock-type-btn-out"
+                    class="py-2 rounded-lg text-xs font-extrabold transition-all flex items-center justify-center gap-1 text-slate-400 hover:text-white">
+                    <i data-lucide="minus" class="w-3.5 h-3.5"></i>領用 (-)
+                </button>
+                <button type="button" id="stock-type-btn-adjust"
+                    class="py-2 rounded-lg text-xs font-extrabold transition-all flex items-center justify-center gap-1 text-slate-400 hover:text-white">
+                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>直接校正
+                </button>
+            </div>
+
+            <!-- 數量輸入與快速代入按鈕 -->
+            <div>
+                <div class="flex justify-between items-center mb-1.5">
+                    <label id="stock-qty-label" class="text-xs font-semibold text-slate-300">
+                        進貨數量
+                    </label>
+                    <span class="text-xs text-slate-400">
+                        目前庫存：<strong id="stock-modal-current" class="text-white tabular-nums">0</strong>
+                        <span id="stock-modal-unit-label">袋</span>
+                    </span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <input id="stock-action-qty" type="number" inputmode="decimal" min="0" step="any" required
+                        placeholder="請輸入數量（支援 0.5 / 整數）"
+                        class="count-input flex-1 bg-slate-950 border border-slate-700 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-xl text-xl font-extrabold text-right px-4 py-2.5 text-white focus:outline-none tabular-nums" />
+                    <span id="stock-modal-unit-suffix"
+                        class="text-sm font-bold text-slate-400 min-w-[2rem]">袋</span>
+                </div>
+
+                <!-- 快速填入數量列 -->
+                <div class="mt-2.5">
+                    <span class="block text-[10px] text-slate-500 mb-1.5">快速代入常用數量：</span>
+                    <div class="grid grid-cols-6 gap-1.5">
+                        <button type="button" data-quick-qty="0.5"
+                            class="stock-quick-qty py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-emerald-400 transition-all">0.5</button>
+                        <button type="button" data-quick-qty="1"
+                            class="stock-quick-qty py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-emerald-400 transition-all">1</button>
+                        <button type="button" data-quick-qty="2"
+                            class="stock-quick-qty py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-emerald-400 transition-all">2</button>
+                        <button type="button" data-quick-qty="5"
+                            class="stock-quick-qty py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-emerald-400 transition-all">5</button>
+                        <button type="button" data-quick-qty="10"
+                            class="stock-quick-qty py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-emerald-400 transition-all">10</button>
+                        <button type="button" data-quick-qty="100"
+                            class="stock-quick-qty py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-amber-300 transition-all">100</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 即時異動後庫存預覽 -->
+            <div id="stock-preview-box"
+                class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex items-center justify-between text-xs">
+                <span class="text-slate-400">異動後庫存預覽</span>
+                <div class="flex items-center gap-2 font-extrabold tabular-nums">
+                    <span id="stock-preview-before" class="text-slate-400">0</span>
+                    <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-slate-600"></i>
+                    <span id="stock-preview-after" class="text-lg text-emerald-400">0</span>
+                </div>
+            </div>
+            <p id="stock-preview-warning" class="hidden text-xs text-rose-400 font-semibold flex items-center gap-1.5">
+                <i data-lucide="alert-triangle" class="w-3.5 h-3.5 flex-shrink-0"></i>
+                <span>領用數量不可大於目前庫存（庫存不可為負數）</span>
+            </p>
+
+            <!-- 備註 -->
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1.5">
+                    備註說明 (非必填)
+                </label>
+                <input id="stock-action-note" type="text" placeholder="例如：廠商進貨、早班領用、實盤校正"
+                    class="w-full bg-slate-950 border border-slate-800 focus:ring-1 focus:ring-emerald-500 rounded-xl text-sm px-3.5 py-2 text-slate-100 placeholder:text-slate-700 focus:outline-none" />
+            </div>
+
+            <div class="pt-3 border-t border-slate-800 flex justify-end gap-2.5">
+                <button type="button" id="btn-cancel-stock-action"
+                    class="px-4 py-2 bg-slate-950 hover:bg-slate-800 text-slate-400 rounded-xl text-sm font-medium transition-all">
+                    取消
+                </button>
+                <button type="submit" id="btn-confirm-stock-action"
+                    class="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold rounded-xl text-sm transition-all shadow-lg disabled:opacity-40 disabled:cursor-not-allowed">
+                    確認進貨
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- --- 新增包材庫存品項 彈出視窗 (Modal) --- -->
+<div id="stock-add-modal"
+    class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div
+        class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-fadeIn">
+        <div class="p-5 border-b border-slate-800 flex justify-between items-center bg-slate-950">
+            <h3 class="font-bold text-lg text-white flex items-center gap-2">
+                <i data-lucide="package-plus" class="w-5 h-5 text-emerald-400"></i>
+                新增庫存品項
+            </h3>
+            <button id="btn-close-stock-add-modal" type="button"
+                class="p-1.5 rounded-lg bg-slate-900 text-slate-400 hover:text-white">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <form id="stock-add-form" class="p-6 space-y-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 uppercase mb-1.5">
+                    品項名稱 <span class="text-rose-400">*</span>
+                </label>
+                <input id="stock-new-name" type="text" required placeholder="例如：包裝盒-大盒 或 PE 2斤透明袋"
+                    class="w-full bg-slate-950 border border-slate-800 focus:ring-1 focus:ring-emerald-500 rounded-xl text-sm px-4 py-2.5 text-slate-100 placeholder:text-slate-700 focus:outline-none" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 uppercase mb-1.5">
+                        料架位置
+                    </label>
+                    <select id="stock-new-rack"
+                        class="w-full bg-slate-950 border border-slate-800 focus:ring-1 focus:ring-emerald-500 rounded-xl text-sm px-3.5 py-2.5 text-slate-100 focus:outline-none">
+                        <option value="料架板1">料架板1</option>
+                        <option value="料架板2">料架板2</option>
+                        <option value="包裝盒區">包裝盒區</option>
+                        <option value="其他料架">其他料架</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 uppercase mb-1.5">
+                        品項分類
+                    </label>
+                    <select id="stock-new-category"
+                        class="w-full bg-slate-950 border border-slate-800 focus:ring-1 focus:ring-emerald-500 rounded-xl text-sm px-3.5 py-2.5 text-slate-100 focus:outline-none">
+                        <option value="OPP">OPP</option>
+                        <option value="PE">PE</option>
+                        <option value="背心袋">背心袋</option>
+                        <option value="袋類">袋類</option>
+                        <option value="束口膠帶">束口膠帶</option>
+                        <option value="包裝盒">包裝盒</option>
+                        <option value="其他">其他</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 uppercase mb-1.5">
+                        目前初始庫存
+                    </label>
+                    <input id="stock-new-qty" type="number" inputmode="decimal" min="0" step="any" value="0"
+                        class="count-input w-full bg-slate-950 border border-slate-800 focus:ring-1 focus:ring-emerald-500 rounded-xl text-sm px-4 py-2.5 text-slate-100 focus:outline-none" />
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 uppercase mb-1.5">
+                        單位
+                    </label>
+                    <input id="stock-new-unit" type="text" placeholder="袋 / 捲 / 個 / 條" value="袋"
+                        class="w-full bg-slate-950 border border-slate-800 focus:ring-1 focus:ring-emerald-500 rounded-xl text-sm px-4 py-2.5 text-slate-100 placeholder:text-slate-700 focus:outline-none" />
+                </div>
+            </div>
+
+            <div class="pt-4 border-t border-slate-800 flex justify-end gap-3">
+                <button type="button" id="btn-cancel-stock-add"
+                    class="px-4 py-2 bg-slate-950 hover:bg-slate-800 text-slate-400 rounded-xl text-sm font-medium transition-all">
+                    取消
+                </button>
+                <button type="submit"
+                    class="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold rounded-xl text-sm transition-all shadow-lg">
+                    新增至庫存表
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Firebase SDK 模組與自訂盤點逻辑 -->
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -518,7 +952,6 @@
         { id: "S02", code: "93050399", category: "貼紙", name: "標籤貼紙35×25mm/3500張理用", unit: "捲" },
         { id: "S03", code: "93050399", category: "貼紙", name: "公板貼(一般)", unit: "捲" },
         { id: "S04", code: "93050399", category: "貼紙", name: "苔藍貼(可擦拭)", unit: "捲" },
-        { id: "R01", code: "93050399", category: "碳帶", name: "10M碳帶", unit: "捲" },
         { id: "R02", code: "93050399", category: "碳帶", name: "8M碳帶", unit: "捲" },
         { id: "R03", code: "93050399", category: "碳帶", name: "4M碳帶", unit: "捲" },
         { id: "R04", code: "93120201", category: "碳帶", name: "EPSON LQ-690碳帶", unit: "捲" },
@@ -532,10 +965,8 @@
         { id: "E02", code: "93050399", category: "PE", name: "PE-3斤透明袋(生菜用)", unit: "袋" },
         { id: "E03", code: "93050399", category: "PE", name: "PE-5斤透明袋", unit: "袋" },
         { id: "E04", code: "93050399", category: "PE", name: "大蔥/山藥專用袋", unit: "袋" },
-        { id: "E05", code: "93050399", category: "PE", name: "銀耳袋", unit: "袋" },
         { id: "E06", code: "93050399", category: "PE", name: "日燦袋", unit: "袋" },
         { id: "E07", code: "93050399", category: "PE", name: "杏鮑菇袋(裝大5用)", unit: "袋" },
-        { id: "E08", code: "93050399", category: "PE", name: "香菇袋", unit: "袋" },
         { id: "E09", code: "93050399", category: "PE", name: "苔籃袋", unit: "袋" },
         { id: "E10", code: "93050399", category: "PE", name: "洞洞袋", unit: "袋" },
         { id: "E11", code: "93050399", category: "PE", name: "PE-7斤透明袋(生菜用)", unit: "袋" },
@@ -559,15 +990,52 @@
         { id: "O02", code: "94320799", category: "其他", name: "拋棄式衛生帽", unit: "包" }
     ];
 
+    // --- 63-5 料架包材庫存明細表預設資料（對齊 包材庫存明細表.xls） ---
+    const PRESET_STOCK_ITEMS = [
+        { id: "STK01", rack: "料架板1", category: "OPP", name: "OPP 1斤透明袋", qty: 2, unit: "袋", isCustom: false },
+        { id: "STK02", rack: "料架板1", category: "OPP", name: "OPP 2斤透明袋", qty: 1, unit: "袋", isCustom: false },
+        { id: "STK03", rack: "料架板1", category: "OPP", name: "OPP 3斤透明袋", qty: 1, unit: "袋", isCustom: false },
+        { id: "STK04", rack: "料架板1", category: "PE", name: "PE 3斤透明袋", qty: 1, unit: "袋", isCustom: false },
+        { id: "STK05", rack: "料架板1", category: "PE", name: "PE 5斤透明袋", qty: 3, unit: "袋", isCustom: false },
+        { id: "STK06", rack: "料架板1", category: "PE", name: "PE 7斤透明袋", qty: 3, unit: "袋", isCustom: false },
+        { id: "STK07", rack: "料架板1", category: "PE", name: "PE 10斤透明袋", qty: 1, unit: "袋", isCustom: false },
+        { id: "STK08", rack: "料架板1", category: "PE", name: "PE 蒜頭1斤袋", qty: 0, unit: "袋", isCustom: false },
+        { id: "STK09", rack: "料架板1", category: "PE", name: "PE 洞洞袋", qty: 3, unit: "袋", isCustom: false },
+        { id: "STK10", rack: "料架板2", category: "背心袋", name: "1斤背心袋", qty: 3, unit: "袋", isCustom: false },
+        { id: "STK11", rack: "料架板2", category: "背心袋", name: "3斤背心袋", qty: 2, unit: "袋", isCustom: false },
+        { id: "STK12", rack: "料架板2", category: "PE", name: "大蔥山藥袋", qty: 2, unit: "袋", isCustom: false },
+        { id: "STK13", rack: "料架板2", category: "PE", name: "杏鮑袋", qty: 1, unit: "袋", isCustom: false },
+        { id: "STK14", rack: "料架板2", category: "袋類", name: "乾香菇-大", qty: 1, unit: "袋", isCustom: false },
+        { id: "STK15", rack: "料架板2", category: "袋類", name: "乾香菇-小", qty: 0.5, unit: "袋", isCustom: false },
+        { id: "STK16", rack: "料架板2", category: "束口膠帶", name: "束口膠帶-黃", qty: 18, unit: "捲", isCustom: false },
+        { id: "STK17", rack: "料架板2", category: "束口膠帶", name: "束口膠帶-藍", qty: 1, unit: "捲", isCustom: false },
+        { id: "STK18", rack: "料架板2", category: "束口膠帶", name: "束口膠帶-綠", qty: 2, unit: "捲", isCustom: false }
+    ];
+
     // --- 全域變數狀態 ---
     let firebaseUser = null;
     let isFirebaseConnected = false;
     let isGasConnected = false;
     let activeSyncPromise = null;
+    let activeStockSyncPromise = null;
     let gasSyncTimer = null;
     const pendingAddedCustomItems = new Map();
     const pendingDeletedCustomIds = new Map();
+    const pendingStockQtyMap = new Map();
+    const pendingAddedStockItems = new Map();
+    const pendingDeletedStockIds = new Map();
+    const pendingStockLogs = new Map();
     const PENDING_SYNC_TTL_MS = 20000;
+
+    let activeAppMode = localStorage.getItem('inventory_app_mode') === 'stock' ? 'stock' : 'count';
+    let stockItems = PRESET_STOCK_ITEMS.map(item => ({ ...item }));
+    let stockLogs = [];
+    let stockSearchQuery = '';
+    let selectedStockFilter = '全部';
+    let selectedStockLogFilter = 'all';
+    let activeStockMobileTab = 'table';
+    let activeStockModalItemId = null;
+    let activeStockModalType = 'in'; // 'in' | 'out' | 'adjust'
 
     let operatorName = localStorage.getItem('inventory_operator') || '阿美';
     let presetSelection = "阿美";
@@ -604,10 +1072,15 @@
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 
-    // 讀取網址參數 ?gas=... 自動套用試算表連線網址（方便手機點連結一鍵設定）
+    // 讀取網址參數 ?gas=... 與 ?tab=stock|count 自動套用設定
     const applyGasUrlFromQuery = () => {
         try {
             const params = new URLSearchParams(window.location.search);
+            const paramTab = (params.get('tab') || '').trim().toLowerCase();
+            if (paramTab === 'stock' || paramTab === 'count') {
+                activeAppMode = paramTab;
+                localStorage.setItem('inventory_app_mode', activeAppMode);
+            }
             const paramGas = (params.get('gas') || '').trim();
             if (paramGas && /^https:\/\/script\.google\.com\//i.test(paramGas)) {
                 gasUrl = paramGas;
@@ -734,8 +1207,52 @@
                 globalItemOrder = allItemsList().map(i => i.id);
                 localStorage.setItem('inventory_item_order', JSON.stringify(globalItemOrder));
             }
+            // 載入 63-5 包材庫存表本機快取
+            const cachedStock = localStorage.getItem('stock_items_v1');
+            if (cachedStock) {
+                const parsedStock = JSON.parse(cachedStock);
+                if (Array.isArray(parsedStock) && parsedStock.length > 0) {
+                    stockItems = parsedStock.map(it => ({
+                        id: String(it.id),
+                        rack: String(it.rack || '料架板1'),
+                        category: String(it.category || '其他'),
+                        name: String(it.name || ''),
+                        qty: roundQty(it.qty),
+                        unit: String(it.unit || '袋'),
+                        isCustom: Boolean(it.isCustom),
+                        updatedBy: it.updatedBy || '',
+                        updatedAt: Number(it.updatedAt) || 0
+                    }));
+                }
+            } else {
+                stockItems = PRESET_STOCK_ITEMS.map(item => ({ ...item }));
+                localStorage.setItem('stock_items_v1', JSON.stringify(stockItems));
+            }
+            const cachedStockLogs = localStorage.getItem('stock_logs_v1');
+            if (cachedStockLogs) {
+                const parsedLogs = JSON.parse(cachedStockLogs);
+                if (Array.isArray(parsedLogs)) {
+                    stockLogs = parsedLogs;
+                }
+            }
         } catch (e) {
             console.error("Failed to load local cache: ", e);
+        }
+    };
+
+    const saveLocalStockCache = () => {
+        try {
+            localStorage.setItem('stock_items_v1', JSON.stringify(stockItems));
+        } catch (e) {
+            console.error("Failed to save local stock cache: ", e);
+        }
+    };
+
+    const saveLocalStockLogsCache = () => {
+        try {
+            localStorage.setItem('stock_logs_v1', JSON.stringify(stockLogs));
+        } catch (e) {
+            console.error("Failed to save local stock logs cache: ", e);
         }
     };
 
@@ -1494,6 +2011,7 @@
         gasSyncTimer = setInterval(() => {
             if (gasUrl && document.visibilityState === 'visible') {
                 syncCustomItemsFromGas({ silent: true });
+                syncStockStateFromGas({ silent: true });
             }
         }, 15000);
     };
@@ -1587,9 +2105,9 @@
         }
     };
 
-    // --- 9. GAS 程式碼複製機制 (v2：支援盤點紀錄 + 自訂品項雙向跨裝置同步) ---
+    // --- 9. GAS 程式碼複製機制 (v3：支援盤點紀錄 + 自訂品項 + 63-5 包材庫存表與進出貨紀錄雙向同步) ---
     const copyGasScriptToClipboard = async () => {
-        const scriptText = `/* Google Sheets 盤點系統雙向同步程式碼 (v2)
+        const scriptText = `/* Google Sheets 盤點與包材庫存雙向同步程式碼 (v3)
 請至 Google 試算表 ➜ 擴充功能 ➜ Apps Script 貼上此程式碼
 儲存後，按「部署」➜「新增部署作業」（若曾部署請選「管理部署作業」➜ 編輯 ➜ 新版本）
 類型選「網頁應用程式」，並將「誰可以存取」設定為「任何人 (Anyone)」
@@ -1627,6 +2145,129 @@ function readCustomItems_(ss) {
   return items;
 }
 
+function getOrCreateStockSheet_(ss) {
+  var sheet = ss.getSheetByName("包材庫存表");
+  if (!sheet) {
+    sheet = ss.insertSheet("包材庫存表");
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["品項ID", "料架位置", "分類", "品項名稱", "目前庫存", "單位", "是否自訂", "最後更新人員", "最後更新時間"]);
+  }
+  return sheet;
+}
+
+function getOrCreateStockLogsSheet_(ss) {
+  var sheet = ss.getSheetByName("包材進出貨紀錄");
+  if (!sheet) {
+    sheet = ss.insertSheet("包材進出貨紀錄");
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["紀錄ID", "異動類型", "料架位置", "分類", "品項名稱", "異動數量", "異動前庫存", "異動後庫存", "單位", "操作人員", "備註", "操作來源裝置", "時間戳記", "系統寫入時間"]);
+  }
+  return sheet;
+}
+
+function readStockItems_(ss) {
+  var sheet = ss.getSheetByName("包材庫存表");
+  if (!sheet || sheet.getLastRow() <= 1) return { initialized: false, items: [] };
+  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, 9).getValues();
+  var items = [];
+  for (var i = 0; i < values.length; i++) {
+    var row = values[i];
+    if (!row[0] || !row[3]) continue;
+    items.push({
+      id: String(row[0]),
+      rack: String(row[1] || "料架板1"),
+      category: String(row[2] || "其他"),
+      name: String(row[3]),
+      qty: Number(row[4]) || 0,
+      unit: String(row[5] || "袋"),
+      isCustom: String(row[6]) === "是" || row[6] === true,
+      updatedBy: String(row[7] || ""),
+      updatedAt: String(row[8] || "")
+    });
+  }
+  return { initialized: items.length > 0, items: items };
+}
+
+function readStockLogs_(ss) {
+  var sheet = ss.getSheetByName("包材進出貨紀錄");
+  if (!sheet || sheet.getLastRow() <= 1) return [];
+  var totalRows = sheet.getLastRow() - 1;
+  var maxRows = 200;
+  var startRow = totalRows > maxRows ? (sheet.getLastRow() - maxRows + 1) : 2;
+  var numRows = sheet.getLastRow() - startRow + 1;
+  var values = sheet.getRange(startRow, 1, numRows, 14).getValues();
+  var logs = [];
+  for (var i = values.length - 1; i >= 0; i--) {
+    var row = values[i];
+    if (!row[0] || !row[4]) continue;
+    var typeLabel = String(row[1] || "");
+    var typeCode = typeLabel === "進貨" ? "in" : (typeLabel === "領用" ? "out" : "adjust");
+    logs.push({
+      id: String(row[0]),
+      type: typeCode,
+      rack: String(row[2] || ""),
+      category: String(row[3] || ""),
+      itemName: String(row[4]),
+      qty: Number(row[5]) || 0,
+      beforeQty: Number(row[6]) || 0,
+      afterQty: Number(row[7]) || 0,
+      unit: String(row[8] || "袋"),
+      operator: String(row[9] || "阿美"),
+      note: String(row[10] || ""),
+      deviceName: String(row[11] || ""),
+      timestamp: Number(row[12]) || Date.now()
+    });
+  }
+  return logs;
+}
+
+function upsertStockItem_(sheet, item, operator, formattedDate) {
+  var targetId = String(item.id || "");
+  if (!targetId) return;
+  var lastRow = sheet.getLastRow();
+  var rowData = [
+    targetId,
+    String(item.rack || "料架板1"),
+    String(item.category || "其他"),
+    String(item.name || ""),
+    Number(item.qty) || 0,
+    String(item.unit || "袋"),
+    item.isCustom ? "是" : "否",
+    String(operator || item.updatedBy || "阿美"),
+    formattedDate
+  ];
+  if (lastRow > 1) {
+    var ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    for (var i = 0; i < ids.length; i++) {
+      if (String(ids[i][0]) === targetId) {
+        sheet.getRange(i + 2, 1, 1, 9).setValues([rowData]);
+        return;
+      }
+    }
+  }
+  sheet.appendRow(rowData);
+}
+
+function seedStockSheetIfEmpty_(sheet, allItems, operator, formattedDate) {
+  if (sheet.getLastRow() > 1 || !Array.isArray(allItems) || allItems.length === 0) return;
+  var rows = allItems.map(function(it) {
+    return [
+      String(it.id || ""),
+      String(it.rack || "料架板1"),
+      String(it.category || "其他"),
+      String(it.name || ""),
+      Number(it.qty) || 0,
+      String(it.unit || "袋"),
+      it.isCustom ? "是" : "否",
+      String(operator || it.updatedBy || "阿美"),
+      formattedDate
+    ];
+  });
+  sheet.getRange(2, 1, rows.length, 9).setValues(rows);
+}
+
 function doPost(e) {
   var lock = LockService.getScriptLock();
   try {
@@ -1647,6 +2288,7 @@ function doPost(e) {
     }
 
     var data = JSON.parse(rawData);
+    var formattedDate = Utilities.formatDate(new Date(), "GMT+8", "yyyy-MM-dd HH:mm:ss");
 
     // 1. 新增自訂品項（同步至「自訂品項」工作表）
     if (data && !Array.isArray(data) && data.action === "addCustomItem" && data.item) {
@@ -1665,7 +2307,7 @@ function doPost(e) {
           Number(item.timestamp) || Date.now()
         ]);
       }
-      return ContentService.createTextOutput(JSON.stringify({ "status": "success", "version": 2, "action": "addCustomItem" }))
+      return ContentService.createTextOutput(JSON.stringify({ "status": "success", "version": 3, "action": "addCustomItem" }))
         .setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -1681,17 +2323,83 @@ function doPost(e) {
           }
         }
       }
-      return ContentService.createTextOutput(JSON.stringify({ "status": "success", "version": 2, "action": "deleteCustomItem" }))
+      return ContentService.createTextOutput(JSON.stringify({ "status": "success", "version": 3, "action": "deleteCustomItem" }))
         .setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 3. 寫入盤點紀錄（預設行為）
+    // 3. 63-5 包材庫存進出貨異動（更新「包材庫存表」＋追加「包材進出貨紀錄」）
+    if (data && !Array.isArray(data) && data.action === "stockTransaction" && data.item) {
+      var stockSheet = getOrCreateStockSheet_(ss);
+      var logsSheet = getOrCreateStockLogsSheet_(ss);
+      var op = (data.log && data.log.operator) ? data.log.operator : (data.operator || "阿美");
+      seedStockSheetIfEmpty_(stockSheet, data.allItems, op, formattedDate);
+      upsertStockItem_(stockSheet, data.item, op, formattedDate);
+      if (data.log) {
+        var lg = data.log;
+        var typeText = lg.type === "in" ? "進貨" : (lg.type === "out" ? "領用" : "校正");
+        logsSheet.appendRow([
+          String(lg.id || ("stklog-" + Date.now())),
+          typeText,
+          String(lg.rack || data.item.rack || ""),
+          String(lg.category || data.item.category || ""),
+          String(lg.itemName || data.item.name || ""),
+          Number(lg.qty) || 0,
+          Number(lg.beforeQty) || 0,
+          Number(lg.afterQty) || 0,
+          String(lg.unit || data.item.unit || "袋"),
+          String(lg.operator || op),
+          String(lg.note || ""),
+          String(lg.deviceName || "手機"),
+          Number(lg.timestamp) || Date.now(),
+          formattedDate
+        ]);
+      }
+      return ContentService.createTextOutput(JSON.stringify({ "status": "success", "version": 3, "action": "stockTransaction" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 4. 整批覆寫／初始化「包材庫存表」
+    if (data && !Array.isArray(data) && data.action === "syncStockInit" && Array.isArray(data.items)) {
+      var initSheet = getOrCreateStockSheet_(ss);
+      if (initSheet.getLastRow() > 1) {
+        initSheet.deleteRows(2, initSheet.getLastRow() - 1);
+      }
+      seedStockSheetIfEmpty_(initSheet, data.items, data.operator || "阿美", formattedDate);
+      return ContentService.createTextOutput(JSON.stringify({ "status": "success", "version": 3, "action": "syncStockInit" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 5. 新增包材庫存品項
+    if (data && !Array.isArray(data) && data.action === "addStockItem" && data.item) {
+      var addSheet = getOrCreateStockSheet_(ss);
+      seedStockSheetIfEmpty_(addSheet, data.allItems, data.operator || "阿美", formattedDate);
+      upsertStockItem_(addSheet, data.item, data.operator || "阿美", formattedDate);
+      return ContentService.createTextOutput(JSON.stringify({ "status": "success", "version": 3, "action": "addStockItem" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 6. 刪除包材庫存品項
+    if (data && !Array.isArray(data) && data.action === "deleteStockItem" && data.id) {
+      var delStockId = String(data.id);
+      var delStockSheet = ss.getSheetByName("包材庫存表");
+      if (delStockSheet && delStockSheet.getLastRow() > 1) {
+        var stockIds = delStockSheet.getRange(2, 1, delStockSheet.getLastRow() - 1, 1).getValues();
+        for (var sr = stockIds.length - 1; sr >= 0; sr--) {
+          if (String(stockIds[sr][0]) === delStockId) {
+            delStockSheet.deleteRow(sr + 2);
+          }
+        }
+      }
+      return ContentService.createTextOutput(JSON.stringify({ "status": "success", "version": 3, "action": "deleteStockItem" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 7. 寫入盤點紀錄（預設行為）
     var sheet = ss.getSheetByName("盤點紀錄") || ss.getSheets()[0];
     if (sheet.getLastRow() === 0) {
       sheet.appendRow(["凌誠編碼", "類別", "品項名稱", "盤點數量", "單位", "盤點人員", "操作來源裝置", "系統寫入時間"]);
     }
 
-    var formattedDate = Utilities.formatDate(new Date(), "GMT+8", "yyyy-MM-dd HH:mm:ss");
     var rows = Array.isArray(data) ? data : [data];
     rows.forEach(function(row) {
       sheet.appendRow([
@@ -1706,7 +2414,7 @@ function doPost(e) {
       ]);
     });
 
-    return ContentService.createTextOutput(JSON.stringify({ "status": "success", "version": 2 }))
+    return ContentService.createTextOutput(JSON.stringify({ "status": "success", "version": 3 }))
       .setMimeType(ContentService.MimeType.JSON);
   } catch (error) {
     return ContentService.createTextOutput(JSON.stringify({ "status": "error", "message": error.toString() }))
@@ -1716,25 +2424,36 @@ function doPost(e) {
   }
 }
 
-// 💡 支援 GET 模式：讀取「自訂品項」清單供手機與電腦雙向同步
+// 💡 支援 GET 模式：讀取「自訂品項」與「包材庫存表／進出貨紀錄」供跨裝置雙向同步
 function doGet(e) {
   try {
     if (e && e.parameter && e.parameter.payload) {
       return doPost(e);
     }
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
     if (e && e.parameter && e.parameter.action === "getCustomItems") {
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
       var items = readCustomItems_(ss);
       return ContentService.createTextOutput(JSON.stringify({
         "status": "success",
-        "version": 2,
+        "version": 3,
         "items": items
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+    if (e && e.parameter && e.parameter.action === "getStockState") {
+      var stockData = readStockItems_(ss);
+      var stockLogs = readStockLogs_(ss);
+      return ContentService.createTextOutput(JSON.stringify({
+        "status": "success",
+        "version": 3,
+        "initialized": stockData.initialized,
+        "items": stockData.items,
+        "logs": stockLogs
       })).setMimeType(ContentService.MimeType.JSON);
     }
     return ContentService.createTextOutput(JSON.stringify({
       "status": "success",
-      "version": 2,
-      "message": "恭喜！您已成功部署 Google Sheets 雙向同步網頁 (v2，支援自訂品項跨裝置同步)！"
+      "version": 3,
+      "message": "恭喜！您已成功部署 Google Sheets 雙向同步網頁 (v3，支援盤點自訂品項與 63-5 包材庫存表同步)！"
     })).setMimeType(ContentService.MimeType.JSON);
   } catch (error) {
     return ContentService.createTextOutput(JSON.stringify({
@@ -1746,10 +2465,985 @@ function doGet(e) {
 
         const ok = await copyTextSafe(scriptText);
         if (ok) {
-            addToast("📋 新版 Google Apps Script (v2 雙向同步) 已複製！", "success");
+            addToast("📋 新版 Google Apps Script (v3：含包材庫存表同步) 已複製！", "success");
         } else {
             addToast("複製失敗，請手動複製", "error");
         }
+    };
+
+    // --- 9B. 63-5 料架包材庫存表核心邏輯與 Google 試算表雙向同步 ---
+    const csvCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+
+    const updateAppModeUI = (mode) => {
+        activeAppMode = mode === 'stock' ? 'stock' : 'count';
+        localStorage.setItem('inventory_app_mode', activeAppMode);
+
+        const countMain = document.getElementById('count-main');
+        const countMobileTabs = document.getElementById('mobile-tab-bar');
+        const countBottomBar = document.getElementById('count-mobile-bottom-bar');
+        const stockMain = document.getElementById('stock-main');
+        const stockMobileTabs = document.getElementById('stock-mobile-tab-bar');
+        const btnCount = document.getElementById('mode-btn-count');
+        const btnStock = document.getElementById('mode-btn-stock');
+        const addBtnLabel = document.getElementById('btn-open-add-label');
+
+        const isStock = activeAppMode === 'stock';
+
+        countMain?.classList.toggle('hidden', isStock);
+        if (countMobileTabs) {
+            countMobileTabs.classList.toggle('hidden', isStock);
+            countMobileTabs.classList.toggle('flex', !isStock);
+        }
+        countBottomBar?.classList.toggle('hidden', isStock);
+
+        stockMain?.classList.toggle('hidden', !isStock);
+        if (stockMobileTabs) {
+            stockMobileTabs.classList.toggle('hidden', !isStock);
+            stockMobileTabs.classList.toggle('flex', isStock);
+        }
+
+        if (btnCount && btnStock) {
+            btnCount.className = isStock
+                ? 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800 hover:text-white'
+                : 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/15';
+            btnStock.className = isStock
+                ? 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/15'
+                : 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800 hover:text-white';
+        }
+
+        if (addBtnLabel) {
+            addBtnLabel.innerText = isStock ? '新增包材' : '新增品項';
+        }
+
+        updateMobileVisibility();
+        if (isStock) {
+            renderStockModule();
+        }
+    };
+
+    const getStockFilterOptions = () => {
+        const base = ['全部', '料架板1', '料架板2'];
+        const extra = [];
+        stockItems.forEach(item => {
+            if (item.rack && !base.includes(item.rack) && !extra.includes(item.rack)) {
+                extra.push(item.rack);
+            }
+        });
+        return [...base, ...extra, '缺貨 (0)', '低庫存 (≤1)'];
+    };
+
+    const updateStockKPIs = () => {
+        const totalEl = document.getElementById('stock-kpi-total');
+        const racksEl = document.getElementById('stock-kpi-racks');
+        const zeroEl = document.getElementById('stock-kpi-zero');
+        const lowEl = document.getElementById('stock-kpi-low');
+        const todayEl = document.getElementById('stock-kpi-today');
+        const todayDetailEl = document.getElementById('stock-kpi-today-detail');
+        const alertBadge = document.getElementById('mode-stock-alert-badge');
+
+        const rack1Count = stockItems.filter(i => i.rack === '料架板1').length;
+        const rack2Count = stockItems.filter(i => i.rack === '料架板2').length;
+        const zeroCount = stockItems.filter(i => roundQty(i.qty) === 0).length;
+        const lowCount = stockItems.filter(i => roundQty(i.qty) <= 1).length;
+
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        const todayMs = todayStart.getTime();
+        const todayLogs = stockLogs.filter(l => (Number(l.timestamp) || 0) >= todayMs);
+        const todayIn = todayLogs.filter(l => l.type === 'in').length;
+        const todayOut = todayLogs.filter(l => l.type === 'out').length;
+
+        if (totalEl) totalEl.innerText = stockItems.length;
+        if (racksEl) racksEl.innerText = `板1: ${rack1Count} · 板2: ${rack2Count}`;
+        if (zeroEl) zeroEl.innerText = zeroCount;
+        if (lowEl) lowEl.innerText = lowCount;
+        if (todayEl) todayEl.innerText = todayLogs.length;
+        if (todayDetailEl) todayDetailEl.innerText = `進貨 ${todayIn} / 領用 ${todayOut}`;
+
+        if (alertBadge) {
+            if (zeroCount > 0) {
+                alertBadge.innerText = `${zeroCount} 缺貨`;
+                alertBadge.classList.remove('hidden');
+            } else {
+                alertBadge.classList.add('hidden');
+            }
+        }
+    };
+
+    const renderStockFilterTabs = () => {
+        const container = document.getElementById('stock-filter-tabs');
+        if (!container) return;
+        const options = getStockFilterOptions();
+        if (!options.includes(selectedStockFilter)) {
+            selectedStockFilter = '全部';
+        }
+        container.innerHTML = options.map(opt => {
+            const safeOpt = escapeHtml(opt);
+            const active = selectedStockFilter === opt;
+            const activeCls = opt === '缺貨 (0)'
+                ? 'bg-rose-500 border-rose-500 text-white font-bold shadow-md'
+                : (opt === '低庫存 (≤1)'
+                    ? 'bg-amber-500 border-amber-500 text-slate-950 font-bold shadow-md'
+                    : 'bg-emerald-500 border-emerald-500 text-slate-950 font-bold shadow-md');
+            return `
+                <button type="button" class="stock-filter-tab px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border ${active
+                    ? activeCls
+                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                }" data-filter="${safeOpt}">
+                    ${safeOpt}
+                </button>
+            `;
+        }).join('');
+
+        container.querySelectorAll('.stock-filter-tab').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                selectedStockFilter = e.currentTarget.getAttribute('data-filter');
+                renderStockFilterTabs();
+                renderStockList();
+            });
+        });
+    };
+
+    const renderStockList = () => {
+        const container = document.getElementById('stock-list-container');
+        const countEl = document.getElementById('stock-filtered-count');
+        if (!container) return;
+
+        const q = stockSearchQuery.trim().toLowerCase();
+        const filtered = stockItems.filter(item => {
+            const matchSearch = !q ||
+                item.name.toLowerCase().includes(q) ||
+                item.category.toLowerCase().includes(q) ||
+                item.rack.toLowerCase().includes(q);
+            let matchFilter = true;
+            if (selectedStockFilter === '缺貨 (0)') {
+                matchFilter = roundQty(item.qty) === 0;
+            } else if (selectedStockFilter === '低庫存 (≤1)') {
+                matchFilter = roundQty(item.qty) <= 1;
+            } else if (selectedStockFilter !== '全部') {
+                matchFilter = item.rack === selectedStockFilter;
+            }
+            return matchSearch && matchFilter;
+        });
+
+        if (countEl) countEl.innerText = filtered.length;
+
+        if (filtered.length === 0) {
+            container.innerHTML = `
+                <div class="text-center py-12 bg-slate-900/20 border border-dashed border-slate-800 rounded-2xl animate-fadeIn">
+                    <i data-lucide="package-search" class="w-8 h-8 text-slate-700 mx-auto mb-2"></i>
+                    <p class="text-slate-400 text-sm">找不到符合篩選條件的包材品項</p>
+                    <button id="btn-stock-reset-filter" type="button" class="mt-3 text-xs text-emerald-400 hover:underline">重設篩選條件</button>
+                </div>
+            `;
+            document.getElementById('btn-stock-reset-filter')?.addEventListener('click', () => {
+                stockSearchQuery = '';
+                selectedStockFilter = '全部';
+                const sInput = document.getElementById('stock-search-input');
+                if (sInput) sInput.value = '';
+                renderStockFilterTabs();
+                renderStockList();
+            });
+            lucide.createIcons();
+            return;
+        }
+
+        // 依料架分組（維持 料架板1 -> 料架板2 -> 其他順序）
+        const rackGroups = new Map();
+        filtered.forEach(item => {
+            const key = item.rack || '其他料架';
+            if (!rackGroups.has(key)) rackGroups.set(key, []);
+            rackGroups.get(key).push(item);
+        });
+
+        const htmlParts = [];
+        rackGroups.forEach((items, rackName) => {
+            const safeRack = escapeHtml(rackName);
+            const rowsHtml = items.map(item => {
+                const qty = roundQty(item.qty);
+                const safeId = escapeHtml(item.id);
+                const safeCat = escapeHtml(item.category);
+                const safeName = escapeHtml(item.name);
+                const safeUnit = escapeHtml(item.unit);
+
+                const isZero = qty === 0;
+                const isLow = qty > 0 && qty <= 1;
+                const qtyTextClass = isZero ? 'text-rose-400' : (isLow ? 'text-amber-300' : 'text-emerald-400');
+                const rowBorderClass = isZero
+                    ? 'border-rose-500/35 bg-rose-950/15 hover:border-rose-500/60'
+                    : (isLow
+                        ? 'border-amber-500/25 bg-slate-900/50 hover:border-amber-500/50'
+                        : 'border-slate-800/80 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-900/70');
+                const statusBadge = isZero
+                    ? '<span class="px-1.5 py-0.5 text-[10px] font-extrabold rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">缺貨</span>'
+                    : (isLow
+                        ? '<span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-500/15 text-amber-300 border border-amber-500/25">偏低</span>'
+                        : '');
+
+                return `
+                    <div class="p-3 sm:p-3.5 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${rowBorderClass}">
+                        <div class="flex items-center justify-between sm:justify-start gap-3 min-w-0 flex-1">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">${safeCat}</span>
+                                    ${statusBadge}
+                                    ${item.isCustom ? '<span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-purple-500/10 text-purple-300 border border-purple-500/20">自訂</span>' : ''}
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <h4 class="text-sm font-bold text-slate-100 truncate">${safeName}</h4>
+                                    ${item.isCustom ? `
+                                        <button type="button" class="btn-stock-delete-item text-slate-500 hover:text-rose-400 p-0.5 rounded transition-all" data-id="${safeId}" data-name="${safeName}" title="刪除此自訂包材品項">
+                                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                        </button>
+                                    ` : ''}
+                                </div>
+                            </div>
+
+                            <!-- 目前庫存顯示 -->
+                            <div class="text-right flex-shrink-0 sm:mr-2">
+                                <div class="text-[10px] text-slate-500 leading-none mb-0.5">目前庫存</div>
+                                <div class="flex items-baseline justify-end gap-1">
+                                    <span class="text-2xl font-extrabold tabular-nums ${qtyTextClass}">${qty}</span>
+                                    <span class="text-xs text-slate-400 font-medium">${safeUnit}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 進貨 / 領用 / 校正 操作按鈕 -->
+                        <div class="flex items-center gap-1.5 flex-shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-800/60">
+                            <button type="button" class="btn-stock-action flex-1 sm:flex-none px-3 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 border border-emerald-500/35 text-xs font-extrabold flex items-center justify-center gap-1 transition-all"
+                                data-id="${safeId}" data-action="in">
+                                <i data-lucide="plus" class="w-3.5 h-3.5"></i>進貨
+                            </button>
+                            <button type="button" class="btn-stock-action flex-1 sm:flex-none px-3 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/35 text-xs font-extrabold flex items-center justify-center gap-1 transition-all"
+                                data-id="${safeId}" data-action="out">
+                                <i data-lucide="minus" class="w-3.5 h-3.5"></i>領用
+                            </button>
+                            <button type="button" class="btn-stock-action p-2 rounded-lg bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-indigo-300 border border-slate-800 transition-all"
+                                data-id="${safeId}" data-action="adjust" title="直接校正庫存數量">
+                                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            htmlParts.push(`
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between px-1">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                            <h3 class="text-sm font-extrabold text-white tracking-wide">${safeRack}</h3>
+                            <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-900 border border-slate-800 text-slate-400">${items.length} 項</span>
+                        </div>
+                    </div>
+                    <div class="space-y-2">${rowsHtml}</div>
+                </div>
+            `);
+        });
+
+        container.innerHTML = htmlParts.join('');
+        lucide.createIcons();
+
+        container.querySelectorAll('.btn-stock-action').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const id = e.currentTarget.getAttribute('data-id');
+                const action = e.currentTarget.getAttribute('data-action');
+                openStockActionModal(id, action);
+            });
+        });
+
+        container.querySelectorAll('.btn-stock-delete-item').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                const id = e.currentTarget.getAttribute('data-id');
+                const name = e.currentTarget.getAttribute('data-name');
+                const ok = await showCustomConfirm("刪除庫存品項", `確定要從庫存表移除「${name}」嗎？`);
+                if (!ok) return;
+
+                pendingDeletedStockIds.set(id, Date.now());
+                pendingAddedStockItems.delete(id);
+                pendingStockQtyMap.delete(id);
+                stockItems = stockItems.filter(i => i.id !== id);
+                saveLocalStockCache();
+                renderStockModule();
+
+                if (gasUrl) {
+                    await triggerGoogleSheetSync({ action: 'deleteStockItem', id });
+                }
+                addToast(`已刪除包材品項「${name}」`, "info");
+            });
+        });
+    };
+
+    const renderStockLogs = () => {
+        const container = document.getElementById('stock-logs-container');
+        if (!container) return;
+
+        const filteredLogs = stockLogs.filter(log => {
+            if (selectedStockLogFilter === 'all') return true;
+            return log.type === selectedStockLogFilter;
+        });
+
+        if (filteredLogs.length === 0) {
+            container.innerHTML = `
+                <div class="text-center py-10 text-slate-600 text-xs border border-dashed border-slate-800 rounded-xl">
+                    目前尚無進出貨異動紀錄
+                </div>
+            `;
+            return;
+        }
+
+        container.innerHTML = filteredLogs.slice(0, 120).map(log => {
+            const safeId = escapeHtml(log.id);
+            const safeName = escapeHtml(log.itemName);
+            const safeRack = escapeHtml(log.rack || '');
+            const safeUnit = escapeHtml(log.unit || '袋');
+            const safeOp = escapeHtml(log.operator || '阿美');
+            const safeNote = escapeHtml(log.note || '');
+            const dateObj = new Date(Number(log.timestamp) || Date.now());
+            const timeStr = isNaN(dateObj.getTime()) ? '' : dateObj.toLocaleString('zh-TW', {
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+
+            let badgeHtml = '';
+            if (log.type === 'in') {
+                badgeHtml = `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">進貨 +${roundQty(log.qty)}</span>`;
+            } else if (log.type === 'out') {
+                badgeHtml = `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-rose-500/15 text-rose-300 border border-rose-500/30">領用 -${roundQty(log.qty)}</span>`;
+            } else {
+                badgeHtml = `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">校正 → ${roundQty(log.afterQty)}</span>`;
+            }
+
+            return `
+                <div class="p-2.5 bg-slate-900/60 border border-slate-800/70 rounded-xl text-xs space-y-1.5 animate-fadeIn">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            ${badgeHtml}
+                            <span class="text-[10px] text-slate-400 truncate">${safeOp}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-shrink-0">
+                            <span class="text-[10px] text-slate-500">${timeStr}</span>
+                            <button type="button" class="btn-stock-undo-log text-[10px] text-slate-500 hover:text-amber-300 px-1 py-0.5 rounded transition-all" data-log-id="${safeId}" title="撤銷這筆進出貨異動">
+                                撤銷
+                            </button>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-200 font-semibold truncate">${safeName}</span>
+                        <span class="text-[10px] text-slate-500 flex-shrink-0">${safeRack}</span>
+                    </div>
+                    <div class="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-800/40">
+                        <span class="truncate pr-2 text-slate-500">${safeNote || '無備註'}</span>
+                        <span class="font-bold tabular-nums flex-shrink-0 text-slate-300">
+                            ${roundQty(log.beforeQty)} → <strong class="text-emerald-400">${roundQty(log.afterQty)}</strong> ${safeUnit}
+                        </span>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        container.querySelectorAll('.btn-stock-undo-log').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                const logId = e.currentTarget.getAttribute('data-log-id');
+                const targetLog = stockLogs.find(l => l.id === logId);
+                if (!targetLog) return;
+
+                const targetItem = stockItems.find(it => it.id === targetLog.itemId || it.name === targetLog.itemName);
+                if (!targetItem) {
+                    addToast("找不到對應的包材品項，無法撤銷", "error");
+                    return;
+                }
+
+                let restoredQty = roundQty(targetItem.qty);
+                if (targetLog.type === 'in') {
+                    restoredQty = roundQty(targetItem.qty - Number(targetLog.qty));
+                } else if (targetLog.type === 'out') {
+                    restoredQty = roundQty(targetItem.qty + Number(targetLog.qty));
+                } else {
+                    restoredQty = roundQty(targetLog.beforeQty);
+                }
+
+                const ok = await showCustomConfirm(
+                    "撤銷異動紀錄",
+                    `確定要撤銷「${targetLog.itemName}」的這筆紀錄嗎？目前庫存將從 ${roundQty(targetItem.qty)} ${targetItem.unit} 調整回 ${restoredQty} ${targetItem.unit}。`
+                );
+                if (!ok) return;
+
+                await applyStockTransaction(targetItem, 'adjust', restoredQty, `撤銷異動（原 ${targetLog.type === 'in' ? '進貨' : targetLog.type === 'out' ? '領用' : '校正'} ${roundQty(targetLog.qty)}）`);
+            });
+        });
+    };
+
+    const renderStockModule = () => {
+        updateStockKPIs();
+        renderStockFilterTabs();
+        renderStockList();
+        renderStockLogs();
+    };
+
+    // --- 進出貨 / 校正 Modal 操作 ---
+    const updateStockModalModeUI = () => {
+        const item = stockItems.find(i => i.id === activeStockModalItemId);
+        if (!item) return;
+
+        const btnIn = document.getElementById('stock-type-btn-in');
+        const btnOut = document.getElementById('stock-type-btn-out');
+        const btnAdj = document.getElementById('stock-type-btn-adjust');
+        const qtyLabel = document.getElementById('stock-qty-label');
+        const confirmBtn = document.getElementById('btn-confirm-stock-action');
+        const qtyInput = document.getElementById('stock-action-qty');
+
+        const baseInactive = 'py-2 rounded-lg text-xs font-extrabold transition-all flex items-center justify-center gap-1 text-slate-400 hover:text-white';
+        btnIn.className = activeStockModalType === 'in'
+            ? 'py-2 rounded-lg text-xs font-extrabold transition-all flex items-center justify-center gap-1 bg-emerald-500 text-slate-950 shadow'
+            : baseInactive;
+        btnOut.className = activeStockModalType === 'out'
+            ? 'py-2 rounded-lg text-xs font-extrabold transition-all flex items-center justify-center gap-1 bg-rose-500 text-white shadow'
+            : baseInactive;
+        btnAdj.className = activeStockModalType === 'adjust'
+            ? 'py-2 rounded-lg text-xs font-extrabold transition-all flex items-center justify-center gap-1 bg-indigo-500 text-white shadow'
+            : baseInactive;
+
+        if (activeStockModalType === 'in') {
+            qtyLabel.innerText = '進貨數量（加）';
+            confirmBtn.className = 'px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold rounded-xl text-sm transition-all shadow-lg disabled:opacity-40 disabled:cursor-not-allowed';
+            if (qtyInput && qtyInput.value === '') qtyInput.placeholder = '輸入進貨數量（如 0.5 / 1 / 100）';
+        } else if (activeStockModalType === 'out') {
+            qtyLabel.innerText = '領用數量（減）';
+            confirmBtn.className = 'px-5 py-2 bg-rose-500 hover:bg-rose-400 text-white font-extrabold rounded-xl text-sm transition-all shadow-lg disabled:opacity-40 disabled:cursor-not-allowed';
+            if (qtyInput && qtyInput.value === '') qtyInput.placeholder = '輸入領用數量（如 0.5 / 1）';
+        } else {
+            qtyLabel.innerText = '直接設定為目標庫存';
+            confirmBtn.className = 'px-5 py-2 bg-indigo-500 hover:bg-indigo-400 text-white font-extrabold rounded-xl text-sm transition-all shadow-lg disabled:opacity-40 disabled:cursor-not-allowed';
+            if (qtyInput && qtyInput.value === '') qtyInput.placeholder = '輸入實際盤點庫存數（可輸入 0）';
+        }
+
+        updateStockModalPreview();
+    };
+
+    const updateStockModalPreview = () => {
+        const item = stockItems.find(i => i.id === activeStockModalItemId);
+        if (!item) return;
+
+        const qtyInput = document.getElementById('stock-action-qty');
+        const beforeEl = document.getElementById('stock-preview-before');
+        const afterEl = document.getElementById('stock-preview-after');
+        const warnEl = document.getElementById('stock-preview-warning');
+        const confirmBtn = document.getElementById('btn-confirm-stock-action');
+
+        const currentQty = roundQty(item.qty);
+        const raw = (qtyInput?.value || '').trim();
+        const parsed = raw === '' ? NaN : parseFloat(raw);
+
+        beforeEl.innerText = `${currentQty} ${item.unit}`;
+
+        let isValid = false;
+        let nextQty = currentQty;
+        let isNegativeErr = false;
+
+        if (!Number.isNaN(parsed) && parsed >= 0) {
+            const cleanVal = roundQty(parsed);
+            if (activeStockModalType === 'in') {
+                isValid = cleanVal > 0;
+                nextQty = roundQty(currentQty + cleanVal);
+            } else if (activeStockModalType === 'out') {
+                if (cleanVal > currentQty) {
+                    isNegativeErr = true;
+                    isValid = false;
+                    nextQty = 0;
+                } else {
+                    isValid = cleanVal > 0;
+                    nextQty = roundQty(currentQty - cleanVal);
+                }
+            } else {
+                isValid = true;
+                nextQty = cleanVal;
+            }
+        }
+
+        warnEl.classList.toggle('hidden', !isNegativeErr);
+        afterEl.innerText = isNegativeErr ? '不足' : `${nextQty} ${item.unit}`;
+        afterEl.className = isNegativeErr
+            ? 'text-lg text-rose-400'
+            : (nextQty === 0 ? 'text-lg text-amber-300' : 'text-lg text-emerald-400');
+
+        if (activeStockModalType === 'in') {
+            confirmBtn.innerText = isValid ? `確認進貨 (+${roundQty(parsed)})` : '確認進貨';
+        } else if (activeStockModalType === 'out') {
+            confirmBtn.innerText = isValid ? `確認領用 (-${roundQty(parsed)})` : '確認領用';
+        } else {
+            confirmBtn.innerText = isValid ? `確認校正為 ${nextQty}` : '確認校正';
+        }
+        confirmBtn.disabled = !isValid;
+    };
+
+    const openStockActionModal = (itemId, actionType = 'in') => {
+        const item = stockItems.find(i => i.id === itemId);
+        if (!item) return;
+
+        activeStockModalItemId = itemId;
+        activeStockModalType = actionType;
+
+        document.getElementById('stock-modal-rack').innerText = item.rack;
+        document.getElementById('stock-modal-category').innerText = item.category;
+        document.getElementById('stock-modal-item-name').innerText = item.name;
+        document.getElementById('stock-modal-current').innerText = roundQty(item.qty);
+        document.getElementById('stock-modal-unit-label').innerText = item.unit;
+        document.getElementById('stock-modal-unit-suffix').innerText = item.unit;
+
+        const qtyInput = document.getElementById('stock-action-qty');
+        const noteInput = document.getElementById('stock-action-note');
+        qtyInput.value = actionType === 'adjust' ? String(roundQty(item.qty)) : '';
+        noteInput.value = '';
+
+        document.getElementById('stock-action-modal').classList.remove('hidden');
+        updateStockModalModeUI();
+        lucide.createIcons();
+        setTimeout(() => qtyInput.focus(), 50);
+    };
+
+    const closeStockActionModal = () => {
+        document.getElementById('stock-action-modal')?.classList.add('hidden');
+        activeStockModalItemId = null;
+    };
+
+    const applyStockTransaction = async (item, type, rawVal, note = '') => {
+        const beforeQty = roundQty(item.qty);
+        const val = roundQty(rawVal);
+        let afterQty = beforeQty;
+        let deltaQty = val;
+
+        if (type === 'in') {
+            if (val <= 0) return;
+            afterQty = roundQty(beforeQty + val);
+        } else if (type === 'out') {
+            if (val <= 0 || val > beforeQty) return;
+            afterQty = roundQty(beforeQty - val);
+        } else {
+            afterQty = val;
+            deltaQty = roundQty(Math.abs(afterQty - beforeQty));
+        }
+
+        const now = Date.now();
+        const op = operatorName.trim() || '阿美';
+        const device = window.innerWidth < 768 ? '手機端' : '電腦端';
+
+        item.qty = afterQty;
+        item.updatedBy = op;
+        item.updatedAt = now;
+
+        const logEntry = {
+            id: 'stklog-' + now + '-' + Math.random().toString(36).substring(2, 6),
+            itemId: item.id,
+            type,
+            rack: item.rack,
+            category: item.category,
+            itemName: item.name,
+            qty: deltaQty,
+            beforeQty,
+            afterQty,
+            unit: item.unit,
+            operator: op,
+            note: note.trim(),
+            deviceName: device,
+            timestamp: now
+        };
+
+        stockLogs.unshift(logEntry);
+        if (stockLogs.length > 300) stockLogs = stockLogs.slice(0, 300);
+
+        pendingStockQtyMap.set(item.id, { qty: afterQty, ts: now });
+        pendingStockLogs.set(logEntry.id, { log: logEntry, ts: now });
+
+        saveLocalStockCache();
+        saveLocalStockLogsCache();
+        renderStockModule();
+
+        const actionLabel = type === 'in' ? `進貨 +${val}` : (type === 'out' ? `領用 -${val}` : `校正為 ${afterQty}`);
+        addToast(`✅ 「${item.name}」已${actionLabel}，目前庫存 ${afterQty} ${item.unit}`, 'success');
+
+        if (gasUrl) {
+            const sent = await triggerGoogleSheetSync({
+                action: 'stockTransaction',
+                item,
+                log: logEntry,
+                allItems: stockItems,
+                operator: op
+            });
+            if (sent) {
+                setTimeout(() => syncStockStateFromGas({ silent: true }), 2500);
+            }
+        }
+    };
+
+    const syncStockStateFromGas = async ({ silent = false } = {}) => {
+        if (!gasUrl) return { ok: false, reason: 'no_url' };
+        if (activeStockSyncPromise) return activeStockSyncPromise;
+
+        activeStockSyncPromise = (async () => {
+            try {
+                const sep = gasUrl.includes('?') ? '&' : '?';
+                const fetchUrl = `${gasUrl}${sep}action=getStockState&_t=${Date.now()}`;
+                const response = await fetch(fetchUrl, { method: 'GET', cache: 'no-store' });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+                const data = await response.json();
+                const upgradeBanner = document.getElementById('stock-gas-upgrade-banner');
+
+                if (!data || Number(data.version || 0) < 3 || !Array.isArray(data.items)) {
+                    upgradeBanner?.classList.remove('hidden');
+                    if (!silent) {
+                        addToast("⚠️ 您的試算表腳本目前為舊版，請點「複製新版 v3 腳本」更新部署以啟用包材庫存跨裝置同步", "info");
+                    }
+                    return { ok: false, reason: 'legacy_v2' };
+                }
+
+                upgradeBanner?.classList.add('hidden');
+                const now = Date.now();
+
+                for (const [id, entry] of pendingStockQtyMap.entries()) {
+                    if (now - entry.ts > PENDING_SYNC_TTL_MS) pendingStockQtyMap.delete(id);
+                }
+                for (const [id, entry] of pendingAddedStockItems.entries()) {
+                    if (now - entry.ts > PENDING_SYNC_TTL_MS) pendingAddedStockItems.delete(id);
+                }
+                for (const [id, ts] of pendingDeletedStockIds.entries()) {
+                    if (now - ts > PENDING_SYNC_TTL_MS) pendingDeletedStockIds.delete(id);
+                }
+                for (const [id, entry] of pendingStockLogs.entries()) {
+                    if (now - entry.ts > PENDING_SYNC_TTL_MS) pendingStockLogs.delete(id);
+                }
+
+                // 若試算表尚未初始化包材庫存表，保留本機預設 18 筆並提示/等待首次寫入或手動同步
+                if (data.initialized && data.items.length > 0) {
+                    const remoteItems = data.items
+                        .map(it => ({
+                            id: String(it.id || '').trim(),
+                            rack: String(it.rack || '料架板1').trim(),
+                            category: String(it.category || '其他').trim(),
+                            name: String(it.name || '').trim(),
+                            qty: roundQty(it.qty),
+                            unit: String(it.unit || '袋').trim(),
+                            isCustom: Boolean(it.isCustom),
+                            updatedBy: String(it.updatedBy || ''),
+                            updatedAt: it.updatedAt || ''
+                        }))
+                        .filter(it => it.id && it.name);
+
+                    const remoteIdSet = new Set(remoteItems.map(it => it.id));
+                    for (const id of Array.from(pendingAddedStockItems.keys())) {
+                        if (remoteIdSet.has(id)) pendingAddedStockItems.delete(id);
+                    }
+                    for (const id of Array.from(pendingDeletedStockIds.keys())) {
+                        if (!remoteIdSet.has(id)) pendingDeletedStockIds.delete(id);
+                    }
+
+                    const mergedItems = remoteItems
+                        .filter(it => !pendingDeletedStockIds.has(it.id))
+                        .map(it => {
+                            const pendingQty = pendingStockQtyMap.get(it.id);
+                            if (pendingQty) {
+                                if (roundQty(it.qty) === roundQty(pendingQty.qty)) {
+                                    pendingStockQtyMap.delete(it.id);
+                                } else {
+                                    return { ...it, qty: roundQty(pendingQty.qty) };
+                                }
+                            }
+                            return it;
+                        });
+
+                    for (const [id, entry] of pendingAddedStockItems.entries()) {
+                        if (!remoteIdSet.has(id) && !pendingDeletedStockIds.has(id)) {
+                            mergedItems.push(entry.item);
+                        }
+                    }
+
+                    stockItems = mergedItems;
+                    saveLocalStockCache();
+                }
+
+                if (Array.isArray(data.logs) && data.logs.length > 0) {
+                    const remoteLogIds = new Set(data.logs.map(l => String(l.id)));
+                    for (const id of Array.from(pendingStockLogs.keys())) {
+                        if (remoteLogIds.has(id)) pendingStockLogs.delete(id);
+                    }
+                    const extraPending = [];
+                    for (const [id, entry] of pendingStockLogs.entries()) {
+                        if (!remoteLogIds.has(id)) extraPending.push(entry.log);
+                    }
+                    stockLogs = [...extraPending, ...data.logs].sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
+                    saveLocalStockLogsCache();
+                }
+
+                renderStockModule();
+                if (!silent) {
+                    addToast(`🔄 已同步最新庫存表（共 ${stockItems.length} 項）`, "success");
+                }
+                return { ok: true, count: stockItems.length };
+            } catch (err) {
+                console.warn("Failed to sync stock state from GAS:", err);
+                return { ok: false, reason: 'network_error' };
+            } finally {
+                activeStockSyncPromise = null;
+            }
+        })();
+        return activeStockSyncPromise;
+    };
+
+    const exportStockTableToCSV = () => {
+        if (stockItems.length === 0) {
+            addToast("目前無包材庫存資料可匯出", "info");
+            return;
+        }
+        let csvContent = "\uFEFF";
+        csvContent += "料架位置,分類,品項名稱,目前庫存,單位,狀態\n";
+        stockItems.forEach(item => {
+            const qty = roundQty(item.qty);
+            const status = qty === 0 ? "缺貨" : (qty <= 1 ? "低庫存" : "正常");
+            csvContent += `${csvCell(item.rack)},${csvCell(item.category)},${csvCell(item.name)},${qty},${csvCell(item.unit)},${csvCell(status)}\n`;
+        });
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.setAttribute("href", url);
+        link.setAttribute("download", `63-5包材庫存明細表_${new Date().toLocaleDateString('zh-TW')}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        addToast("💾 庫存表已匯出 Excel (CSV)！", "success");
+    };
+
+    const exportStockLogsToCSV = () => {
+        if (stockLogs.length === 0) {
+            addToast("目前無進出貨異動紀錄可匯出", "info");
+            return;
+        }
+        let csvContent = "\uFEFF";
+        csvContent += "時間,異動類型,料架位置,分類,品項名稱,異動數量,異動前庫存,異動後庫存,單位,操作人員,備註\n";
+        stockLogs.forEach(log => {
+            const timeStr = new Date(Number(log.timestamp) || Date.now()).toLocaleString('zh-TW');
+            const typeText = log.type === 'in' ? '進貨' : (log.type === 'out' ? '領用' : '校正');
+            csvContent += `${csvCell(timeStr)},${csvCell(typeText)},${csvCell(log.rack)},${csvCell(log.category)},${csvCell(log.itemName)},${roundQty(log.qty)},${roundQty(log.beforeQty)},${roundQty(log.afterQty)},${csvCell(log.unit)},${csvCell(log.operator)},${csvCell(log.note)}\n`;
+        });
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.setAttribute("href", url);
+        link.setAttribute("download", `63-5包材進出貨紀錄_${new Date().toLocaleDateString('zh-TW')}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        addToast("💾 進出貨異動紀錄已匯出 Excel (CSV)！", "success");
+    };
+
+    const bindStockUIEvents = () => {
+        document.getElementById('mode-btn-count')?.addEventListener('click', () => updateAppModeUI('count'));
+        document.getElementById('mode-btn-stock')?.addEventListener('click', () => updateAppModeUI('stock'));
+
+        document.getElementById('btn-stock-copy-gas-v3')?.addEventListener('click', copyGasScriptToClipboard);
+
+        document.getElementById('stock-search-input')?.addEventListener('input', (e) => {
+            stockSearchQuery = e.target.value;
+            renderStockList();
+        });
+
+        document.getElementById('btn-kpi-filter-zero')?.addEventListener('click', () => {
+            selectedStockFilter = selectedStockFilter === '缺貨 (0)' ? '全部' : '缺貨 (0)';
+            renderStockFilterTabs();
+            renderStockList();
+        });
+
+        document.getElementById('btn-kpi-filter-low')?.addEventListener('click', () => {
+            selectedStockFilter = selectedStockFilter === '低庫存 (≤1)' ? '全部' : '低庫存 (≤1)';
+            renderStockFilterTabs();
+            renderStockList();
+        });
+
+        document.getElementById('btn-stock-export-table')?.addEventListener('click', exportStockTableToCSV);
+        document.getElementById('btn-stock-export-logs')?.addEventListener('click', exportStockLogsToCSV);
+
+        document.getElementById('btn-stock-push-sheet')?.addEventListener('click', async () => {
+            if (!gasUrl) {
+                addToast("請先點右上角齒輪設定 Google 試算表同步網址", "info");
+                document.getElementById('settings-panel')?.classList.remove('hidden');
+                return;
+            }
+            addToast("正在將目前完整包材庫存表同步至 Google 試算表...", "info");
+            const sent = await triggerGoogleSheetSync({
+                action: 'syncStockInit',
+                items: stockItems,
+                operator: operatorName || '阿美'
+            });
+            if (sent) {
+                setTimeout(() => syncStockStateFromGas({ silent: false }), 1800);
+            }
+        });
+
+        // 異動紀錄篩選
+        document.querySelectorAll('.stock-log-filter-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                selectedStockLogFilter = e.currentTarget.getAttribute('data-log-filter');
+                document.querySelectorAll('.stock-log-filter-btn').forEach(b => {
+                    const active = b.getAttribute('data-log-filter') === selectedStockLogFilter;
+                    b.className = active
+                        ? 'stock-log-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500 text-slate-950'
+                        : 'stock-log-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-400 border border-slate-800';
+                });
+                renderStockLogs();
+            });
+        });
+
+        document.getElementById('btn-stock-clear-logs')?.addEventListener('click', async () => {
+            const ok = await showCustomConfirm("清空進出貨紀錄", "確定要清空本機顯示的進出貨異動紀錄嗎？（不會影響目前各品項的庫存數量，也不會刪除試算表已記錄資料）");
+            if (!ok) return;
+            stockLogs = [];
+            saveLocalStockLogsCache();
+            renderStockModule();
+            addToast("已清空進出貨紀錄顯示", "info");
+        });
+
+        document.getElementById('btn-stock-reset-preset')?.addEventListener('click', async () => {
+            const ok = await showCustomConfirm("重設為 Excel 初始庫存", "確定要將庫存表重設為原始《包材庫存明細表》的 18 筆初始數量嗎？自訂新增的品項也會一併清除。");
+            if (!ok) return;
+            stockItems = PRESET_STOCK_ITEMS.map(item => ({ ...item }));
+            saveLocalStockCache();
+            renderStockModule();
+            if (gasUrl) {
+                await triggerGoogleSheetSync({
+                    action: 'syncStockInit',
+                    items: stockItems,
+                    operator: operatorName || '阿美'
+                });
+            }
+            addToast("已重設為《包材庫存明細表》初始庫存", "success");
+        });
+
+        // 進出貨 / 校正 Modal 事件
+        document.getElementById('btn-close-stock-modal')?.addEventListener('click', closeStockActionModal);
+        document.getElementById('btn-cancel-stock-action')?.addEventListener('click', closeStockActionModal);
+        document.getElementById('stock-type-btn-in')?.addEventListener('click', () => {
+            activeStockModalType = 'in';
+            updateStockModalModeUI();
+        });
+        document.getElementById('stock-type-btn-out')?.addEventListener('click', () => {
+            activeStockModalType = 'out';
+            updateStockModalModeUI();
+        });
+        document.getElementById('stock-type-btn-adjust')?.addEventListener('click', () => {
+            activeStockModalType = 'adjust';
+            const item = stockItems.find(i => i.id === activeStockModalItemId);
+            const qtyInput = document.getElementById('stock-action-qty');
+            if (item && qtyInput && qtyInput.value === '') {
+                qtyInput.value = String(roundQty(item.qty));
+            }
+            updateStockModalModeUI();
+        });
+
+        const qtyInput = document.getElementById('stock-action-qty');
+        qtyInput?.addEventListener('input', updateStockModalPreview);
+        qtyInput?.addEventListener('keydown', (e) => {
+            if (e.key === '-' || e.key === 'e' || e.key === 'E' || e.key === '+') {
+                e.preventDefault();
+            }
+        });
+
+        document.querySelectorAll('.stock-quick-qty').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const val = e.currentTarget.getAttribute('data-quick-qty');
+                if (qtyInput) {
+                    qtyInput.value = val;
+                    updateStockModalPreview();
+                    qtyInput.focus();
+                }
+            });
+        });
+
+        document.getElementById('stock-action-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const item = stockItems.find(i => i.id === activeStockModalItemId);
+            if (!item) return;
+            const raw = (qtyInput?.value || '').trim();
+            const parsed = parseFloat(raw);
+            if (Number.isNaN(parsed) || parsed < 0) return;
+            const note = document.getElementById('stock-action-note')?.value || '';
+            const txType = activeStockModalType;
+            closeStockActionModal();
+            await applyStockTransaction(item, txType, parsed, note);
+        });
+
+        // 新增包材品項 Modal
+        const stockAddModal = document.getElementById('stock-add-modal');
+        document.getElementById('btn-stock-open-add')?.addEventListener('click', () => stockAddModal?.classList.remove('hidden'));
+        document.getElementById('btn-close-stock-add-modal')?.addEventListener('click', () => stockAddModal?.classList.add('hidden'));
+        document.getElementById('btn-cancel-stock-add')?.addEventListener('click', () => stockAddModal?.classList.add('hidden'));
+
+        document.getElementById('stock-add-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const name = document.getElementById('stock-new-name').value.trim();
+            const rack = document.getElementById('stock-new-rack').value;
+            const category = document.getElementById('stock-new-category').value;
+            const qty = roundQty(parseFloat(document.getElementById('stock-new-qty').value) || 0);
+            const unit = document.getElementById('stock-new-unit').value.trim() || '袋';
+
+            if (!name) {
+                addToast("請輸入包材品項名稱", "error");
+                return;
+            }
+
+            const newItem = {
+                id: 'STK-C-' + Date.now() + '-' + Math.random().toString(36).substring(2, 5),
+                rack,
+                category,
+                name,
+                qty,
+                unit,
+                isCustom: true,
+                updatedBy: operatorName || '阿美',
+                updatedAt: Date.now()
+            };
+
+            pendingAddedStockItems.set(newItem.id, { item: newItem, ts: Date.now() });
+            pendingDeletedStockIds.delete(newItem.id);
+            stockItems.push(newItem);
+            saveLocalStockCache();
+            renderStockModule();
+
+            document.getElementById('stock-new-name').value = '';
+            document.getElementById('stock-new-qty').value = '0';
+            stockAddModal?.classList.add('hidden');
+
+            if (gasUrl) {
+                await triggerGoogleSheetSync({
+                    action: 'addStockItem',
+                    item: newItem,
+                    allItems: stockItems,
+                    operator: operatorName || '阿美'
+                });
+                setTimeout(() => syncStockStateFromGas({ silent: true }), 2500);
+            }
+            addToast(`✅ 已新增包材品項「${name}」（目前庫存 ${qty} ${unit}）`, "success");
+        });
+
+        // 手機版包材庫存分頁（庫存總表 / 進出貨紀錄）
+        const btnStockTable = document.getElementById('stock-tab-btn-table');
+        const btnStockLogs = document.getElementById('stock-tab-btn-logs');
+        const setStockMobileTab = (tab) => {
+            activeStockMobileTab = tab;
+            if (btnStockTable) {
+                btnStockTable.className = `flex-1 py-3 text-center border-b-2 flex items-center justify-center gap-1.5 transition-all ${tab === 'table' ? 'border-emerald-500 text-emerald-400' : 'border-transparent text-slate-400'}`;
+            }
+            if (btnStockLogs) {
+                btnStockLogs.className = `flex-1 py-3 text-center border-b-2 flex items-center justify-center gap-1.5 transition-all ${tab === 'logs' ? 'border-emerald-500 text-emerald-400' : 'border-transparent text-slate-400'}`;
+            }
+            updateMobileVisibility();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+        btnStockTable?.addEventListener('click', () => setStockMobileTab('table'));
+        btnStockLogs?.addEventListener('click', () => setStockMobileTab('logs'));
     };
 
     // --- 10. 防亂碼 Excel (CSV UTF-8 BOM) 匯出 ---
@@ -1833,30 +3527,41 @@ function doGet(e) {
         const cardTotals = document.getElementById('card-totals');
         const cardLogs = document.getElementById('card-logs');
 
-        if (!colLeft || !colRight || !cardTotals || !cardLogs) return;
-
-        if (isMobile) {
-            // 手機端：依當前分頁狀態，只顯示一個大區塊，免去上下長捲動
-            if (activeMobileTab === 'list') {
+        if (colLeft && colRight && cardTotals && cardLogs) {
+            if (isMobile) {
+                if (activeMobileTab === 'list') {
+                    colLeft.classList.remove('hidden');
+                    colRight.classList.add('hidden');
+                } else if (activeMobileTab === 'totals') {
+                    colLeft.classList.add('hidden');
+                    colRight.classList.remove('hidden');
+                    cardTotals.classList.remove('hidden');
+                    cardLogs.classList.add('hidden');
+                } else if (activeMobileTab === 'logs') {
+                    colLeft.classList.add('hidden');
+                    colRight.classList.remove('hidden');
+                    cardTotals.classList.add('hidden');
+                    cardLogs.classList.remove('hidden');
+                }
+            } else {
                 colLeft.classList.remove('hidden');
-                colRight.classList.add('hidden');
-            } else if (activeMobileTab === 'totals') {
-                colLeft.classList.add('hidden');
                 colRight.classList.remove('hidden');
                 cardTotals.classList.remove('hidden');
-                cardLogs.classList.add('hidden');
-            } else if (activeMobileTab === 'logs') {
-                colLeft.classList.add('hidden');
-                colRight.classList.remove('hidden');
-                cardTotals.classList.add('hidden');
                 cardLogs.classList.remove('hidden');
             }
-        } else {
-            // 電腦端：全部並排展開，呈現主管全局總表與日誌
-            colLeft.classList.remove('hidden');
-            colRight.classList.remove('hidden');
-            cardTotals.classList.remove('hidden');
-            cardLogs.classList.remove('hidden');
+        }
+
+        // 63-5 包材庫存表手機雙分頁切換
+        const stockColLeft = document.getElementById('stock-col-left');
+        const stockColRight = document.getElementById('stock-col-right');
+        if (stockColLeft && stockColRight) {
+            if (isMobile) {
+                stockColLeft.classList.toggle('hidden', activeStockMobileTab !== 'table');
+                stockColRight.classList.toggle('hidden', activeStockMobileTab !== 'logs');
+            } else {
+                stockColLeft.classList.remove('hidden');
+                stockColRight.classList.remove('hidden');
+            }
         }
     };
 
@@ -1936,7 +3641,10 @@ function doGet(e) {
 
         document.getElementById('btn-refresh-sync').addEventListener('click', async () => {
             if (gasUrl) {
-                await syncCustomItemsFromGas({ silent: false });
+                await Promise.all([
+                    syncCustomItemsFromGas({ silent: activeAppMode === 'stock' }),
+                    syncStockStateFromGas({ silent: activeAppMode !== 'stock' })
+                ]);
             } else {
                 addToast("尚未設定 Google 試算表網址，正在重新整理頁面...", "info");
                 window.location.reload();
@@ -1967,6 +3675,7 @@ function doGet(e) {
         gasUrlInput.addEventListener('change', () => {
             if (gasUrl) {
                 syncCustomItemsFromGas({ silent: false });
+                syncStockStateFromGas({ silent: true });
             }
         });
 
@@ -2015,9 +3724,14 @@ function doGet(e) {
                 deviceName: "連線測試端"
             };
             await triggerGoogleSheetSync(testPayload);
-            const syncResult = await syncCustomItemsFromGas({ silent: false });
-            if (syncResult && syncResult.ok) {
-                addToast("🎉 試算表寫入與「自訂品項」雙向同步皆連線正常！", "success");
+            const [syncResult, stockSyncResult] = await Promise.all([
+                syncCustomItemsFromGas({ silent: false }),
+                syncStockStateFromGas({ silent: true })
+            ]);
+            if (syncResult && syncResult.ok && stockSyncResult && stockSyncResult.ok) {
+                addToast("🎉 試算表寫入、「自訂品項」與「庫存表」雙向同步皆連線正常！", "success");
+            } else if (syncResult && syncResult.ok) {
+                addToast("✅ 盤點同步正常（若要同步包材庫存表，請更新為新版 v3 Apps Script）", "info");
             }
         });
 
@@ -2059,7 +3773,13 @@ function doGet(e) {
         document.getElementById('btn-export-logs').addEventListener('click', exportDetailedLogsToCSV);
 
         const addModal = document.getElementById('add-item-modal');
-        document.getElementById('btn-open-add-modal').addEventListener('click', () => addModal.classList.remove('hidden'));
+        document.getElementById('btn-open-add-modal').addEventListener('click', () => {
+            if (activeAppMode === 'stock') {
+                document.getElementById('stock-add-modal')?.classList.remove('hidden');
+            } else {
+                addModal.classList.remove('hidden');
+            }
+        });
         document.getElementById('btn-close-add-modal').addEventListener('click', () => addModal.classList.add('hidden'));
         document.getElementById('btn-cancel-add').addEventListener('click', () => addModal.classList.add('hidden'));
 
@@ -2207,25 +3927,32 @@ function doGet(e) {
         // B. 進行本地初次界面渲染
         bindGeneralUIEvents();
         bindMobileTabs(); // 綁定最新手機分頁切換列
+        bindStockUIEvents(); // 綁定 63-5 包材庫存表事件
         renderCategoryTabs();
         renderItemList();
         renderLiveTotals();
         renderDetailedLogs();
-        updateMobileVisibility(); // 初始化雙模畫面顯示與隱藏邏輯
+        renderStockModule();
+        updateAppModeUI(activeAppMode); // 初始化模式（盤點系統 / 63-5 包材庫存表）
 
         // C. 啟動 Google 試算表雙向同步與背景輪詢（切回頁面自動同步）
         startGasPolling();
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible' && gasUrl) {
                 syncCustomItemsFromGas({ silent: true });
+                syncStockStateFromGas({ silent: true });
             }
         });
 
         if (importedFromQuery) {
-            addToast("🔗 已自動套用 Google 試算表同步設定，正在拉取最新自訂品項...", "success");
-            await syncCustomItemsFromGas({ silent: false });
+            addToast("🔗 已自動套用 Google 試算表同步設定，正在拉取最新資料...", "success");
+            await Promise.all([
+                syncCustomItemsFromGas({ silent: false }),
+                syncStockStateFromGas({ silent: true })
+            ]);
         } else if (gasUrl) {
             syncCustomItemsFromGas({ silent: true });
+            syncStockStateFromGas({ silent: true });
         }
 
         // D. 註冊 Firebase 安全認證與即時同步（若有環境設定時啟用）
